@@ -27,7 +27,8 @@ function defaultState() {
       goodbyeEnabled: false,
       goodbyeText: '{user} has left the group.',
       antilink: false,
-      botPictureUrl: ''
+      botPictureUrl: '',
+      botPicturePath: ''
     },
     commands: {}, // commandName -> { enabled: bool }
     groups: {}, // jid -> { antilink, welcome, goodbye overrides }

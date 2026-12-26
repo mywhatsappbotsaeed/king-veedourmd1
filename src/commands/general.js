@@ -1,4 +1,6 @@
+const fs = require('fs');
 const store = require('../store');
+const { toMonospace, box } = require('../font');
 
 function isOwner(msg) {
   const { settings } = store.getState();
@@ -21,10 +23,11 @@ function register(register) {
     description: 'Show bot response latency',
     handler: async (sock, msg) => {
       const start = Date.now();
-      const sent = await sock.sendMessage(msg.key.remoteJid, { text: '🏓 Pinging...' }, { quoted: msg });
+      const sent = await sock.sendMessage(msg.key.remoteJid, { text: box('PONG', [`${toMonospace('CALCULATING')}...`]) }, { quoted: msg });
       const latency = Date.now() - start;
-      await sock.sendMessage(msg.key.remoteJid, { text: `🏓 Pong! *${latency}ms*`, edit: sent?.key }).catch(async () => {
-        await sock.sendMessage(msg.key.remoteJid, { text: `🏓 Pong! *${latency}ms*` });
+      const text = box('PONG', [`*${toMonospace('SPEED')}:* ${latency}ms`]);
+      await sock.sendMessage(msg.key.remoteJid, { text, edit: sent?.key }).catch(async () => {
+        await sock.sendMessage(msg.key.remoteJid, { text });
       });
     }
   });
@@ -34,10 +37,13 @@ function register(register) {
     description: 'Show bot uptime and status',
     handler: async (sock, msg) => {
       const { settings, stats } = store.getState();
-      const uptime = fmtDuration(Date.now() - stats.startedAt);
-      await sock.sendMessage(msg.key.remoteJid, {
-        text: `👑 *${settings.botName}* is alive\n\nVersion: ${settings.version}\nUptime: ${uptime}\nPrefix: ${settings.prefix}`
-      }, { quoted: msg });
+      const text = box('ALIVE', [
+        `*${toMonospace('STATUS')}:* ${settings.botName} is online`,
+        `*${toMonospace('VERSION')}:* ${settings.version}`,
+        `*${toMonospace('UPTIME')}:* ${fmtDuration(Date.now() - stats.startedAt)}`,
+        `*${toMonospace('PREFIX')}:* ${settings.prefix}`
+      ]);
+      await sock.sendMessage(msg.key.remoteJid, { text }, { quoted: msg });
     }
   });
 
@@ -46,7 +52,8 @@ function register(register) {
     description: 'Show how long the bot has been running',
     handler: async (sock, msg) => {
       const { stats } = store.getState();
-      await sock.sendMessage(msg.key.remoteJid, { text: `⏱️ Runtime: ${fmtDuration(Date.now() - stats.startedAt)}` }, { quoted: msg });
+      const text = box('RUNTIME', [`*${toMonospace('UPTIME')}:* ${fmtDuration(Date.now() - stats.startedAt)}`]);
+      await sock.sendMessage(msg.key.remoteJid, { text }, { quoted: msg });
     }
   });
 
@@ -55,9 +62,11 @@ function register(register) {
     description: 'Show the bot owner contact',
     handler: async (sock, msg) => {
       const { settings } = store.getState();
-      await sock.sendMessage(msg.key.remoteJid, {
-        text: `👤 Owner: ${settings.ownerName}\n📞 Number: ${settings.ownerNumber || 'not set'}`
-      }, { quoted: msg });
+      const text = box('OWNER', [
+        `*${toMonospace('NAME')}:* ${settings.ownerName}`,
+        `*${toMonospace('NUMBER')}:* ${settings.ownerNumber || 'not set'}`
+      ]);
+      await sock.sendMessage(msg.key.remoteJid, { text }, { quoted: msg });
     }
   });
 
@@ -66,7 +75,8 @@ function register(register) {
     description: 'Show the current command prefix',
     handler: async (sock, msg) => {
       const { settings } = store.getState();
-      await sock.sendMessage(msg.key.remoteJid, { text: `Current prefix: *${settings.prefix}*` }, { quoted: msg });
+      const text = box('PREFIX', [`*${toMonospace('CURRENT')}:* ${settings.prefix}`]);
+      await sock.sendMessage(msg.key.remoteJid, { text }, { quoted: msg });
     }
   });
 
@@ -74,33 +84,15 @@ function register(register) {
     category: 'OWNER',
     description: 'Change the command prefix (owner only)',
     handler: async (sock, msg, args) => {
-      if (!isOwner(msg)) return sock.sendMessage(msg.key.remoteJid, { text: '❌ Owner only.' }, { quoted: msg });
+      if (!isOwner(msg)) return sock.sendMessage(msg.key.remoteJid, { text: box('DENIED', [`${toMonospace('OWNER ONLY')}`]) }, { quoted: msg });
       const newPrefix = args[0];
       if (!newPrefix || newPrefix.length > 3) {
-        return sock.sendMessage(msg.key.remoteJid, { text: 'Usage: .setprefix <symbol>' }, { quoted: msg });
+        return sock.sendMessage(msg.key.remoteJid, { text: box('USAGE', [`.${toMonospace('setprefix')} <symbol>`]) }, { quoted: msg });
       }
       store.updateSettings({ prefix: newPrefix });
-      await sock.sendMessage(msg.key.remoteJid, { text: `✅ Prefix changed to *${newPrefix}*` }, { quoted: msg });
+      await sock.sendMessage(msg.key.remoteJid, { text: box('SUCCESS', [`*${toMonospace('NEW PREFIX')}:* ${newPrefix}`]) }, { quoted: msg });
     }
   });
-
-  // Wraps command names into lines of several-per-row (inline), instead of one per line.
-  function wrapInline(names, prefix, maxWidth = 26) {
-    const lines = [];
-    let current = '';
-    for (const n of names) {
-      const token = `${prefix}${n}`;
-      const candidate = current ? `${current} ${token}` : token;
-      if (candidate.length > maxWidth && current) {
-        lines.push(current);
-        current = token;
-      } else {
-        current = candidate;
-      }
-    }
-    if (current) lines.push(current);
-    return lines;
-  }
 
   register('menu', {
     category: 'GENERAL',
@@ -115,23 +107,34 @@ function register(register) {
         byCat[c.category].push(c.name);
       }
 
-      let text = `╭─〔 👑 ${settings.botName.toUpperCase()} 〕─╮\n`;
-      text += `│ Owner: ${settings.ownerName}\n`;
-      text += `│ Prefix: ${settings.prefix}  •  Version: ${settings.version}\n`;
-      text += `│ Commands: ${cmds.length}  •  Uptime: ${fmtDuration(Date.now() - stats.startedAt)}\n`;
-      text += `╰────────────────────────╯\n\n`;
+      const date = new Date();
+      const weekday = date.toLocaleDateString('en-US', { weekday: 'long' });
+      const dateStr = `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
+
+      let text = box('INFO BOT', [
+        `*${toMonospace('OWNER')}:* ${settings.ownerName}`,
+        `*${toMonospace('VERSION')}:* ${settings.version}`,
+        `*${toMonospace('COMMANDS')}:* ${cmds.length}`,
+        `*${toMonospace('PREFIX')}:* ${settings.prefix}`,
+        `*${toMonospace('TODAY')}:* ${weekday}`,
+        `*${toMonospace('DATE')}:* ${dateStr}`,
+        `*${toMonospace('UPTIME')}:* ${fmtDuration(Date.now() - stats.startedAt)}`,
+        `*${toMonospace('RUNTIME')}:* ${process.version}`
+      ]) + '\n\n';
 
       for (const [cat, names] of Object.entries(byCat)) {
-        text += `╭─〔 ✦ ${cat} · ${names.length} 〕─╮\n`;
-        for (const line of wrapInline(names, settings.prefix)) {
-          text += `│ ${line}\n`;
-        }
-        text += `╰────────────────────────╯\n\n`;
+        const lines = [`→ \`${cat} COMMANDS\``, ...names.map((n) => `*.${toMonospace(n)}*`)];
+        text += box(`${cat} MENU`, lines) + '\n\n';
       }
 
-      const imageUrl = settings.botPictureUrl;
-      if (imageUrl) {
-        await sock.sendMessage(msg.key.remoteJid, { image: { url: imageUrl }, caption: text }, { quoted: msg });
+      const picturePath = settings.botPicturePath;
+      const pictureUrl = settings.botPictureUrl;
+
+      if (picturePath && fs.existsSync(picturePath)) {
+        const buffer = fs.readFileSync(picturePath);
+        await sock.sendMessage(msg.key.remoteJid, { image: buffer, caption: text }, { quoted: msg });
+      } else if (pictureUrl) {
+        await sock.sendMessage(msg.key.remoteJid, { image: { url: pictureUrl }, caption: text }, { quoted: msg });
       } else {
         await sock.sendMessage(msg.key.remoteJid, { text }, { quoted: msg });
       }
@@ -143,20 +146,22 @@ function register(register) {
     description: 'Show help for using the bot',
     handler: async (sock, msg) => {
       const { settings } = store.getState();
-      await sock.sendMessage(msg.key.remoteJid, {
-        text: `Send *${settings.prefix}menu* to see all commands. For anything else, contact the owner with *${settings.prefix}owner*.`
-      }, { quoted: msg });
+      const text = box('HELP', [
+        `Send *${settings.prefix}menu* to see all commands`,
+        `Contact the owner with *${settings.prefix}owner*`
+      ]);
+      await sock.sendMessage(msg.key.remoteJid, { text }, { quoted: msg });
     }
   });
 
   const toggle = (key, label) => async (sock, msg, args) => {
-    if (!isOwner(msg)) return sock.sendMessage(msg.key.remoteJid, { text: '❌ Owner only.' }, { quoted: msg });
+    if (!isOwner(msg)) return sock.sendMessage(msg.key.remoteJid, { text: box('DENIED', [`${toMonospace('OWNER ONLY')}`]) }, { quoted: msg });
     const arg = (args[0] || '').toLowerCase();
     if (arg !== 'on' && arg !== 'off') {
-      return sock.sendMessage(msg.key.remoteJid, { text: `Usage: .${key.toLowerCase()} on|off` }, { quoted: msg });
+      return sock.sendMessage(msg.key.remoteJid, { text: box('USAGE', [`.${toMonospace(key.toLowerCase())} on|off`]) }, { quoted: msg });
     }
     store.updateSettings({ [key]: arg === 'on' });
-    await sock.sendMessage(msg.key.remoteJid, { text: `✅ ${label} turned *${arg}*` }, { quoted: msg });
+    await sock.sendMessage(msg.key.remoteJid, { text: box('SUCCESS', [`*${toMonospace(label)}:* ${arg.toUpperCase()}`]) }, { quoted: msg });
   };
 
   register('autoreply', { category: 'AUTOMATION', description: 'Toggle auto-reply in DMs (owner only)', handler: toggle('autoReply', 'Auto-reply') });

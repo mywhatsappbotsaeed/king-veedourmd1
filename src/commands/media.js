@@ -1,5 +1,6 @@
 const sharp = require('sharp');
 const { downloadMediaMessage } = require('@whiskeysockets/baileys');
+const { toMonospace, box } = require('../font');
 
 function getQuoted(msg) {
   const ctx = msg.message?.extendedTextMessage?.contextInfo;
@@ -32,7 +33,7 @@ function register(register) {
       const direct = msg.message.imageMessage ? msg : getQuoted(msg);
       const target = direct?.message?.imageMessage ? direct : null;
       if (!target) {
-        return sock.sendMessage(jid, { text: 'Send or reply to an image with .sticker' }, { quoted: msg });
+        return sock.sendMessage(jid, { text: box('USAGE', [toMonospace('SEND OR REPLY TO AN IMAGE WITH .sticker')]) }, { quoted: msg });
       }
       const buffer = await downloadMediaMessage(target, 'buffer', {});
       const webp = await sharp(buffer).resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).webp().toBuffer();
@@ -48,7 +49,7 @@ function register(register) {
       const direct = msg.message.stickerMessage ? msg : getQuoted(msg);
       const target = direct?.message?.stickerMessage ? direct : null;
       if (!target) {
-        return sock.sendMessage(jid, { text: 'Reply to a sticker with .toimg' }, { quoted: msg });
+        return sock.sendMessage(jid, { text: box('USAGE', [toMonospace('REPLY TO A STICKER WITH .toimg')]) }, { quoted: msg });
       }
       const buffer = await downloadMediaMessage(target, 'buffer', {});
       const png = await sharp(buffer).png().toBuffer();
@@ -62,16 +63,17 @@ function register(register) {
     handler: async (sock, msg) => {
       const jid = msg.key.remoteJid;
       const quoted = getQuoted(msg);
-      if (!quoted) return sock.sendMessage(jid, { text: 'Reply to a view-once message with .vv' }, { quoted: msg });
+      if (!quoted) return sock.sendMessage(jid, { text: box('USAGE', [toMonospace('REPLY TO A VIEW-ONCE MESSAGE WITH .vv')]) }, { quoted: msg });
       const inner = unwrapViewOnce(quoted.message);
       const isImage = !!inner.imageMessage;
       const isVideo = !!inner.videoMessage;
       if (!isImage && !isVideo) {
-        return sock.sendMessage(jid, { text: 'That reply is not a view-once photo or video.' }, { quoted: msg });
+        return sock.sendMessage(jid, { text: box('ERROR', [toMonospace('NOT A VIEW-ONCE PHOTO OR VIDEO')]) }, { quoted: msg });
       }
       const target = { key: quoted.key, message: inner };
       const buffer = await downloadMediaMessage(target, 'buffer', {});
-      const caption = (inner.imageMessage?.caption || inner.videoMessage?.caption || '') + '\n\n_Revealed with .vv_';
+      const originalCaption = inner.imageMessage?.caption || inner.videoMessage?.caption || '';
+      const caption = box('REVEALED', originalCaption ? [originalCaption] : [toMonospace('VIEW-ONCE REVEALED')]);
       if (isImage) {
         await sock.sendMessage(jid, { image: buffer, caption }, { quoted: msg });
       } else {

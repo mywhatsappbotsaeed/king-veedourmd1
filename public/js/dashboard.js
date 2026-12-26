@@ -144,7 +144,79 @@ async function loadSettings() {
   currentSettings = await res.json();
   renderAutoFeatures();
   renderSettingsForm();
+  renderMenuPicturePreview();
 }
+
+function renderMenuPicturePreview() {
+  const img = document.getElementById('menuPicPreview');
+  const hasPicture = currentSettings.botPicturePath || currentSettings.botPictureUrl;
+  if (hasPicture) {
+    // Cache-bust so a re-upload with the same filename shows immediately.
+    img.src = currentSettings.botPicturePath
+      ? `/uploads/menu-picture.png?v=${Date.now()}`
+      : currentSettings.botPictureUrl;
+    img.onerror = () => {
+      // Try the other common extensions if .png isn't the one that was saved.
+      const exts = ['jpg', 'webp'];
+      let i = 0;
+      const tryNext = () => {
+        if (i >= exts.length) { img.style.display = 'none'; return; }
+        img.src = `/uploads/menu-picture.${exts[i++]}?v=${Date.now()}`;
+      };
+      img.onerror = tryNext;
+      tryNext();
+    };
+    img.style.display = 'block';
+  } else {
+    img.style.display = 'none';
+  }
+}
+
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+document.getElementById('menuPicUploadBtn').addEventListener('click', async () => {
+  const fileInput = document.getElementById('menuPicFile');
+  const msg = document.getElementById('menuPicMsg');
+  msg.textContent = '';
+  const file = fileInput.files[0];
+  if (!file) {
+    msg.textContent = 'Choose an image file first.';
+    return;
+  }
+  if (file.size > 8 * 1024 * 1024) {
+    msg.textContent = 'Image is too large (max 8MB).';
+    return;
+  }
+  const dataUrl = await fileToDataUrl(file);
+  const res = await fetch('/api/settings/menu-picture', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ dataUrl })
+  });
+  const data = await res.json();
+  if (res.ok) {
+    msg.className = 'success-text';
+    msg.textContent = 'Uploaded.';
+    fileInput.value = '';
+    loadSettings();
+  } else {
+    msg.className = 'error-text';
+    msg.textContent = data.error || 'Upload failed.';
+  }
+});
+
+document.getElementById('menuPicRemoveBtn').addEventListener('click', async () => {
+  await fetch('/api/settings/menu-picture', { method: 'DELETE' });
+  document.getElementById('menuPicMsg').textContent = '';
+  loadSettings();
+});
 
 function renderAutoFeatures() {
   const box = document.getElementById('autoFeaturesBox');
@@ -171,7 +243,6 @@ const EDITABLE_FIELDS = [
   ['ownerName', 'Owner name', 'text'],
   ['ownerNumber', 'Owner number', 'text'],
   ['prefix', 'Prefix', 'text'],
-  ['botPictureUrl', 'Bot picture URL (shown on .menu)', 'text'],
   ['autoReplyText', 'Auto-reply message', 'textarea'],
   ['welcomeText', 'Welcome message ({user} = mention)', 'textarea'],
   ['goodbyeText', 'Goodbye message ({user} = mention)', 'textarea'],

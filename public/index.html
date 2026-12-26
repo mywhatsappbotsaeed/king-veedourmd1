@@ -66,6 +66,21 @@
 
     <section id="sec-settings" class="section">
       <h2>Settings</h2>
+
+      <h3 style="color:#d4af37; font-size:1rem; margin-top:0;">Menu picture</h3>
+      <p style="font-size:0.82rem; color:#9fa89b; margin-top:-6px;">Shown as the image attached to <code>.menu</code>. PNG, JPEG or WEBP, up to 8MB.</p>
+      <div style="display:flex; align-items:center; gap:16px; margin-bottom:10px;">
+        <img id="menuPicPreview" src="" alt="" style="width:96px; height:96px; object-fit:cover; border-radius:10px; border:1px solid #333; display:none; background:#0f120f;" />
+        <div style="flex:1;">
+          <input type="file" id="menuPicFile" accept="image/png,image/jpeg,image/webp" />
+          <div style="display:flex; gap:8px; margin-top:8px;">
+            <button id="menuPicUploadBtn" style="width:auto; padding:8px 16px;">Upload picture</button>
+            <button id="menuPicRemoveBtn" class="secondary" style="width:auto; padding:8px 16px;">Remove</button>
+          </div>
+          <p class="error-text" id="menuPicMsg"></p>
+        </div>
+      </div>
+
       <div id="settingsForm"></div>
       <button id="saveSettingsBtn" style="width:auto; padding:10px 20px; margin-top:10px;">Save settings</button>
       <p class="success-text" id="settingsMsg"></p>

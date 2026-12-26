@@ -2,14 +2,26 @@ const express = require('express');
 const session = require('express-session');
 const path = require('path');
 const os = require('os');
+const fs = require('fs');
 
 const store = require('./store');
 const wa = require('./whatsapp');
 const { listCommands } = require('./commands');
 
+const UPLOAD_DIR = path.join(path.dirname(process.env.DB_FILE || path.join(__dirname, '..', 'data', 'store.json')), 'uploads');
+
+// Allowed image mime types -> file extension, so an uploaded file can't be
+// written with an arbitrary/executable extension.
+const ALLOWED_IMAGE_TYPES = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/webp': 'webp'
+};
+
 function createServer() {
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '12mb' })); // raised limit: menu picture arrives as base64 JSON
   app.use(session({
     secret: process.env.SESSION_SECRET || 'insecure-dev-secret-change-me',
     resave: false,
@@ -17,6 +29,8 @@ function createServer() {
     cookie: { maxAge: 1000 * 60 * 60 * 12 }
   }));
   app.use(express.static(path.join(__dirname, '..', 'public')));
+  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+  app.use('/uploads', express.static(UPLOAD_DIR));
 
   const requireAuth = (req, res, next) => {
     if (req.session?.authed) return next();
@@ -97,6 +111,49 @@ function createServer() {
 
   app.get('/api/commands', requireAuth, (req, res) => {
     res.json(listCommands());
+  });
+
+  // ---------- Menu picture upload ----------
+  app.post('/api/settings/menu-picture', requireAuth, (req, res) => {
+    const { dataUrl } = req.body || {};
+    if (!dataUrl || typeof dataUrl !== 'string') {
+      return res.status(400).json({ error: 'No image provided' });
+    }
+    const match = /^data:(image\/(?:png|jpeg|jpg|webp));base64,(.+)$/.exec(dataUrl);
+    if (!match) {
+      return res.status(400).json({ error: 'Unsupported image type. Use PNG, JPEG or WEBP.' });
+    }
+    const mime = match[1];
+    const ext = ALLOWED_IMAGE_TYPES[mime];
+    const base64 = match[2];
+    const buffer = Buffer.from(base64, 'base64');
+    if (buffer.length > 8 * 1024 * 1024) {
+      return res.status(400).json({ error: 'Image too large (max 8MB)' });
+    }
+
+    // Remove any previously uploaded menu picture (different extension included)
+    for (const e of Object.values(ALLOWED_IMAGE_TYPES)) {
+      const old = path.join(UPLOAD_DIR, `menu-picture.${e}`);
+      if (fs.existsSync(old)) fs.unlinkSync(old);
+    }
+
+    const filePath = path.join(UPLOAD_DIR, `menu-picture.${ext}`);
+    fs.writeFileSync(filePath, buffer);
+
+    const publicUrl = `/uploads/menu-picture.${ext}?v=${Date.now()}`;
+    store.updateSettings({ botPicturePath: filePath, botPictureUrl: '' });
+    store.log('settings', 'Menu picture uploaded from dashboard');
+    res.json({ ok: true, previewUrl: publicUrl });
+  });
+
+  app.delete('/api/settings/menu-picture', requireAuth, (req, res) => {
+    for (const e of Object.values(ALLOWED_IMAGE_TYPES)) {
+      const old = path.join(UPLOAD_DIR, `menu-picture.${e}`);
+      if (fs.existsSync(old)) fs.unlinkSync(old);
+    }
+    store.updateSettings({ botPicturePath: '' });
+    store.log('settings', 'Menu picture removed from dashboard');
+    res.json({ ok: true });
   });
 
   app.post('/api/commands/:name/toggle', requireAuth, (req, res) => {

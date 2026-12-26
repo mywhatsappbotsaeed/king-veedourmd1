@@ -2,6 +2,7 @@ const play = require('play-dl');
 const ffmpegPath = require('ffmpeg-static');
 const ffmpeg = require('fluent-ffmpeg');
 const { PassThrough } = require('stream');
+const { toMonospace, box } = require('../font');
 
 ffmpeg.setFfmpegPath(ffmpegPath);
 
@@ -34,16 +35,23 @@ function register(register) {
     description: 'Search and send audio from a song/video name',
     handler: async (sock, msg, args, text) => {
       const jid = msg.key.remoteJid;
-      if (!text) return sock.sendMessage(jid, { text: 'Usage: .play <song name>' }, { quoted: msg });
+      if (!text) return sock.sendMessage(jid, { text: box('USAGE', [`.${toMonospace('play')} <song name>`]) }, { quoted: msg });
 
-      await sock.sendMessage(jid, { text: `🔎 Searching for "${text}"...` }, { quoted: msg });
+      await sock.sendMessage(jid, { text: box('SEARCHING', [text]) }, { quoted: msg });
       const result = await searchAndDownload(text);
+
+      await sock.sendMessage(jid, {
+        text: box('NOW PLAYING', [
+          `*${toMonospace('TITLE')}:* ${result.title}`,
+          `*${toMonospace('DURATION')}:* ${result.durationRaw}`,
+          `*${toMonospace('LINK')}:* ${result.url}`
+        ])
+      }, { quoted: msg });
 
       await sock.sendMessage(jid, {
         audio: result.buffer,
         mimetype: 'audio/mpeg',
-        fileName: `${result.title}.mp3`,
-        caption: `🎵 *${result.title}*\n⏱️ ${result.durationRaw}\n🔗 ${result.url}`
+        fileName: `${result.title}.mp3`
       }, { quoted: msg });
     }
   });

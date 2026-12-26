@@ -1,5 +1,6 @@
 const store = require('../store');
 const { isOwner } = require('./general');
+const { toMonospace, box } = require('../font');
 
 const LINK_REGEX = /(chat\.whatsapp\.com\/|https?:\/\/)/i;
 
@@ -50,11 +51,15 @@ function register(register) {
     description: 'Show information about this group',
     handler: async (sock, msg) => {
       const jid = msg.key.remoteJid;
-      if (!jid.endsWith('@g.us')) return sock.sendMessage(jid, { text: 'This command only works in groups.' }, { quoted: msg });
+      if (!jid.endsWith('@g.us')) return sock.sendMessage(jid, { text: box('ERROR', [toMonospace('GROUPS ONLY')]) }, { quoted: msg });
       const meta = await sock.groupMetadata(jid);
-      await sock.sendMessage(jid, {
-        text: `*${meta.subject}*\n\nMembers: ${meta.participants.length}\nCreated: ${new Date(meta.creation * 1000).toDateString()}\nDescription: ${meta.desc || 'none'}`
-      }, { quoted: msg });
+      const text = box('GROUP INFO', [
+        `*${toMonospace('NAME')}:* ${meta.subject}`,
+        `*${toMonospace('MEMBERS')}:* ${meta.participants.length}`,
+        `*${toMonospace('CREATED')}:* ${new Date(meta.creation * 1000).toDateString()}`,
+        `*${toMonospace('DESC')}:* ${meta.desc || 'none'}`
+      ]);
+      await sock.sendMessage(jid, { text }, { quoted: msg });
     }
   });
 
@@ -63,13 +68,11 @@ function register(register) {
     description: 'List group admins',
     handler: async (sock, msg) => {
       const jid = msg.key.remoteJid;
-      if (!jid.endsWith('@g.us')) return sock.sendMessage(jid, { text: 'This command only works in groups.' }, { quoted: msg });
+      if (!jid.endsWith('@g.us')) return sock.sendMessage(jid, { text: box('ERROR', [toMonospace('GROUPS ONLY')]) }, { quoted: msg });
       const meta = await sock.groupMetadata(jid);
       const admins = meta.participants.filter((p) => p.admin);
-      await sock.sendMessage(jid, {
-        text: `*Admins*\n${admins.map((a) => `• @${a.id.split('@')[0]}`).join('\n')}`,
-        mentions: admins.map((a) => a.id)
-      }, { quoted: msg });
+      const text = box('ADMINS', admins.map((a) => `@${a.id.split('@')[0]}`));
+      await sock.sendMessage(jid, { text, mentions: admins.map((a) => a.id) }, { quoted: msg });
     }
   });
 
@@ -78,16 +81,14 @@ function register(register) {
     description: 'Mention every member of the group',
     handler: async (sock, msg, args, text) => {
       const jid = msg.key.remoteJid;
-      if (!jid.endsWith('@g.us')) return sock.sendMessage(jid, { text: 'This command only works in groups.' }, { quoted: msg });
+      if (!jid.endsWith('@g.us')) return sock.sendMessage(jid, { text: box('ERROR', [toMonospace('GROUPS ONLY')]) }, { quoted: msg });
       const senderIsAdmin = await isSenderAdmin(sock, jid, msg.key.participant).catch(() => false);
-      if (!senderIsAdmin && !isOwner(msg)) return sock.sendMessage(jid, { text: '❌ Admins only.' }, { quoted: msg });
+      if (!senderIsAdmin && !isOwner(msg)) return sock.sendMessage(jid, { text: box('DENIED', [toMonospace('ADMINS ONLY')]) }, { quoted: msg });
       const meta = await sock.groupMetadata(jid);
       const mentions = meta.participants.map((p) => p.id);
       const body = text || 'Attention everyone';
-      await sock.sendMessage(jid, {
-        text: `${body}\n\n${mentions.map((m) => `@${m.split('@')[0]}`).join(' ')}`,
-        mentions
-      }, { quoted: msg });
+      const out = box('TAG ALL', [body, ...mentions.map((m) => `@${m.split('@')[0]}`)]);
+      await sock.sendMessage(jid, { text: out, mentions }, { quoted: msg });
     }
   });
 
@@ -96,14 +97,15 @@ function register(register) {
     description: 'Promote a tagged/replied member to admin',
     handler: async (sock, msg) => {
       const jid = msg.key.remoteJid;
-      if (!jid.endsWith('@g.us')) return sock.sendMessage(jid, { text: 'This command only works in groups.' }, { quoted: msg });
+      if (!jid.endsWith('@g.us')) return sock.sendMessage(jid, { text: box('ERROR', [toMonospace('GROUPS ONLY')]) }, { quoted: msg });
       const senderIsAdmin = await isSenderAdmin(sock, jid, msg.key.participant).catch(() => false);
-      if (!senderIsAdmin && !isOwner(msg)) return sock.sendMessage(jid, { text: '❌ Admins only.' }, { quoted: msg });
+      if (!senderIsAdmin && !isOwner(msg)) return sock.sendMessage(jid, { text: box('DENIED', [toMonospace('ADMINS ONLY')]) }, { quoted: msg });
       const target = msg.message.extendedTextMessage?.contextInfo?.participant;
-      if (!target) return sock.sendMessage(jid, { text: 'Reply to the member you want to promote.' }, { quoted: msg });
+      if (!target) return sock.sendMessage(jid, { text: box('USAGE', [toMonospace('REPLY TO A MEMBER')]) }, { quoted: msg });
       const res = await sock.groupParticipantsUpdate(jid, [target], 'promote');
       const ok = res?.[0]?.status === '200';
-      await sock.sendMessage(jid, { text: ok ? `✅ Promoted @${target.split('@')[0]}` : `❌ WhatsApp rejected the promotion.`, mentions: [target] }, { quoted: msg });
+      const text = box(ok ? 'PROMOTED' : 'FAILED', [`@${target.split('@')[0]}`]);
+      await sock.sendMessage(jid, { text, mentions: [target] }, { quoted: msg });
     }
   });
 
@@ -112,23 +114,24 @@ function register(register) {
     description: 'Demote a tagged/replied admin',
     handler: async (sock, msg) => {
       const jid = msg.key.remoteJid;
-      if (!jid.endsWith('@g.us')) return sock.sendMessage(jid, { text: 'This command only works in groups.' }, { quoted: msg });
+      if (!jid.endsWith('@g.us')) return sock.sendMessage(jid, { text: box('ERROR', [toMonospace('GROUPS ONLY')]) }, { quoted: msg });
       const senderIsAdmin = await isSenderAdmin(sock, jid, msg.key.participant).catch(() => false);
-      if (!senderIsAdmin && !isOwner(msg)) return sock.sendMessage(jid, { text: '❌ Admins only.' }, { quoted: msg });
+      if (!senderIsAdmin && !isOwner(msg)) return sock.sendMessage(jid, { text: box('DENIED', [toMonospace('ADMINS ONLY')]) }, { quoted: msg });
       const target = msg.message.extendedTextMessage?.contextInfo?.participant;
-      if (!target) return sock.sendMessage(jid, { text: 'Reply to the admin you want to demote.' }, { quoted: msg });
+      if (!target) return sock.sendMessage(jid, { text: box('USAGE', [toMonospace('REPLY TO AN ADMIN')]) }, { quoted: msg });
       const res = await sock.groupParticipantsUpdate(jid, [target], 'demote');
       const ok = res?.[0]?.status === '200';
-      await sock.sendMessage(jid, { text: ok ? `✅ Demoted @${target.split('@')[0]}` : `❌ WhatsApp rejected the demotion.`, mentions: [target] }, { quoted: msg });
+      const text = box(ok ? 'DEMOTED' : 'FAILED', [`@${target.split('@')[0]}`]);
+      await sock.sendMessage(jid, { text, mentions: [target] }, { quoted: msg });
     }
   });
 
   const toggle = (key, label) => async (sock, msg, args) => {
-    if (!isOwner(msg)) return sock.sendMessage(msg.key.remoteJid, { text: '❌ Owner only.' }, { quoted: msg });
+    if (!isOwner(msg)) return sock.sendMessage(msg.key.remoteJid, { text: box('DENIED', [toMonospace('OWNER ONLY')]) }, { quoted: msg });
     const arg = (args[0] || '').toLowerCase();
-    if (arg !== 'on' && arg !== 'off') return sock.sendMessage(msg.key.remoteJid, { text: `Usage: .${key} on|off` }, { quoted: msg });
+    if (arg !== 'on' && arg !== 'off') return sock.sendMessage(msg.key.remoteJid, { text: box('USAGE', [`.${toMonospace(key)} on|off`]) }, { quoted: msg });
     store.updateSettings({ [key]: arg === 'on' });
-    await sock.sendMessage(msg.key.remoteJid, { text: `✅ ${label} turned *${arg}*` }, { quoted: msg });
+    await sock.sendMessage(msg.key.remoteJid, { text: box('SUCCESS', [`*${toMonospace(label)}:* ${arg.toUpperCase()}`]) }, { quoted: msg });
   };
 
   register('welcome', { category: 'GROUP', description: 'Toggle welcome messages (owner only)', handler: toggle('welcomeEnabled', 'Welcome messages') });

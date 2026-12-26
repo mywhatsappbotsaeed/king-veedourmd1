@@ -4,6 +4,7 @@ const group = require('./group');
 const media = require('./media');
 const downloader = require('./downloader');
 const { checkAntilink } = require('./group');
+const { toMonospace, box } = require('../font');
 
 // name -> { category, description, handler(sock, msg, args, text) }
 const registry = new Map();
@@ -85,7 +86,7 @@ async function handleMessage(sock, msg) {
   if (!meta) return; // unknown command: stay silent, don't spam groups
 
   if (!store.isCommandEnabled(cmdName)) {
-    await sock.sendMessage(msg.key.remoteJid, { text: `The *${cmdName}* command is currently disabled.` }, { quoted: msg });
+    await sock.sendMessage(msg.key.remoteJid, { text: box('DISABLED', [`*.${toMonospace(cmdName)}* ${toMonospace('IS CURRENTLY DISABLED')}`]) }, { quoted: msg });
     return;
   }
 
@@ -95,7 +96,7 @@ async function handleMessage(sock, msg) {
     store.log('command', `${cmdName} executed in ${msg.key.remoteJid}`);
   } catch (err) {
     store.log('command', `${cmdName} failed: ${err.message}`);
-    await sock.sendMessage(msg.key.remoteJid, { text: `⚠️ *${cmdName}* failed: ${err.message}` }, { quoted: msg }).catch(() => {});
+    await sock.sendMessage(msg.key.remoteJid, { text: box('ERROR', [`*.${toMonospace(cmdName)}* failed: ${err.message}`]) }, { quoted: msg }).catch(() => {});
   }
 }
 
