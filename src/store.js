@@ -1,0 +1,122 @@
+// Simple, dependency-free JSON file store.
+// Holds: settings, per-group config, command enable/disable state, and logs.
+// Every write is flushed to disk immediately so state survives restarts.
+
+const fs = require('fs');
+const path = require('path');
+
+const DB_FILE = process.env.DB_FILE || path.join(__dirname, '..', 'data', 'store.json');
+
+function defaultState() {
+  return {
+    settings: {
+      botName: process.env.BOT_NAME || 'King Veedour MD',
+      ownerName: process.env.OWNER_NAME || 'King Veedour',
+      ownerNumber: process.env.OWNER_NUMBER || '',
+      prefix: process.env.PREFIX || '.',
+      version: '5.0.0',
+      language: 'en',
+      autoReply: false,
+      autoReplyText: 'Thanks for your message, I will get back to you soon.',
+      autoReact: false,
+      autoReactEmoji: '⚡',
+      autoRead: false,
+      autoTyping: false,
+      welcomeEnabled: false,
+      welcomeText: 'Welcome to the group, {user}! 🎉',
+      goodbyeEnabled: false,
+      goodbyeText: '{user} has left the group.',
+      antilink: false,
+      botPictureUrl: ''
+    },
+    commands: {}, // commandName -> { enabled: bool }
+    groups: {}, // jid -> { antilink, welcome, goodbye overrides }
+    logs: [], // { time, type, message }
+    stats: {
+      startedAt: Date.now(),
+      commandsExecuted: 0
+    }
+  };
+}
+
+let state = defaultState();
+
+function load() {
+  try {
+    if (fs.existsSync(DB_FILE)) {
+      const raw = fs.readFileSync(DB_FILE, 'utf8');
+      const parsed = JSON.parse(raw);
+      state = { ...defaultState(), ...parsed };
+      state.settings = { ...defaultState().settings, ...(parsed.settings || {}) };
+    } else {
+      save();
+    }
+  } catch (err) {
+    console.error('Failed to load store, starting fresh:', err.message);
+    state = defaultState();
+  }
+  return state;
+}
+
+function save() {
+  try {
+    fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
+    fs.writeFileSync(DB_FILE, JSON.stringify(state, null, 2));
+  } catch (err) {
+    console.error('Failed to save store:', err.message);
+  }
+}
+
+function getState() {
+  return state;
+}
+
+function updateSettings(patch) {
+  state.settings = { ...state.settings, ...patch };
+  save();
+  return state.settings;
+}
+
+function log(type, message) {
+  state.logs.unshift({ time: Date.now(), type, message });
+  if (state.logs.length > 2000) state.logs.length = 2000;
+  save();
+}
+
+function incCommandCount() {
+  state.stats.commandsExecuted += 1;
+  save();
+}
+
+function setCommandEnabled(name, enabled) {
+  state.commands[name] = { ...(state.commands[name] || {}), enabled };
+  save();
+}
+
+function isCommandEnabled(name) {
+  const c = state.commands[name];
+  return !c || c.enabled !== false; // default enabled
+}
+
+function backup() {
+  return JSON.stringify(state, null, 2);
+}
+
+function restore(json) {
+  const parsed = JSON.parse(json);
+  state = { ...defaultState(), ...parsed };
+  save();
+}
+
+module.exports = {
+  load,
+  save,
+  getState,
+  updateSettings,
+  log,
+  incCommandCount,
+  setCommandEnabled,
+  isCommandEnabled,
+  backup,
+  restore
+};

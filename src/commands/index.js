@@ -1,0 +1,102 @@
+const store = require('../store');
+const general = require('./general');
+const group = require('./group');
+const media = require('./media');
+const downloader = require('./downloader');
+const { checkAntilink } = require('./group');
+
+// name -> { category, description, handler(sock, msg, args, text) }
+const registry = new Map();
+
+function register(name, meta) {
+  registry.set(name, meta);
+}
+
+[general, group, media, downloader].forEach((mod) => mod.register(register));
+
+function listCommands() {
+  return Array.from(registry.entries()).map(([name, meta]) => ({
+    name,
+    category: meta.category,
+    description: meta.description,
+    enabled: store.isCommandEnabled(name)
+  }));
+}
+
+function getText(msg) {
+  const m = msg.message;
+  if (!m) return '';
+  return (
+    m.conversation ||
+    m.extendedTextMessage?.text ||
+    m.imageMessage?.caption ||
+    m.videoMessage?.caption ||
+    ''
+  );
+}
+
+async function applyAutoFeatures(sock, msg) {
+  const { settings } = store.getState();
+  const jid = msg.key.remoteJid;
+  if (msg.key.fromMe) return;
+
+  if (settings.autoRead) {
+    await sock.readMessages([msg.key]);
+  }
+  if (settings.autoReact) {
+    await sock.sendMessage(jid, {
+      react: { text: settings.autoReactEmoji || '⚡', key: msg.key }
+    });
+  }
+  if (settings.autoTyping) {
+    await sock.sendPresenceUpdate('composing', jid);
+  }
+}
+
+async function handleMessage(sock, msg) {
+  if (!msg.message) return;
+
+  await applyAutoFeatures(sock, msg).catch(() => {});
+
+  const text = getText(msg).trim();
+  const { settings } = store.getState();
+  const prefix = settings.prefix || '.';
+
+  const wasRemoved = await checkAntilink(sock, msg, text).catch(() => false);
+  if (wasRemoved) return;
+
+  if (!text.startsWith(prefix)) {
+    // Not a command. Auto-reply to DMs only, never in groups, to avoid spam.
+    const jid = msg.key.remoteJid;
+    const isGroup = jid?.endsWith('@g.us');
+    if (!msg.key.fromMe && !isGroup && settings.autoReply && text.length > 0) {
+      await sock.sendMessage(jid, { text: settings.autoReplyText });
+    }
+    return;
+  }
+
+  const withoutPrefix = text.slice(prefix.length).trim();
+  const [cmdNameRaw, ...rest] = withoutPrefix.split(/\s+/);
+  const cmdName = cmdNameRaw.toLowerCase();
+  const args = rest;
+  const argText = rest.join(' ');
+
+  const meta = registry.get(cmdName);
+  if (!meta) return; // unknown command: stay silent, don't spam groups
+
+  if (!store.isCommandEnabled(cmdName)) {
+    await sock.sendMessage(msg.key.remoteJid, { text: `The *${cmdName}* command is currently disabled.` }, { quoted: msg });
+    return;
+  }
+
+  try {
+    await meta.handler(sock, msg, args, argText);
+    store.incCommandCount();
+    store.log('command', `${cmdName} executed in ${msg.key.remoteJid}`);
+  } catch (err) {
+    store.log('command', `${cmdName} failed: ${err.message}`);
+    await sock.sendMessage(msg.key.remoteJid, { text: `⚠️ *${cmdName}* failed: ${err.message}` }, { quoted: msg }).catch(() => {});
+  }
+}
+
+module.exports = { handleMessage, listCommands, registry, getText };

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>King Veedour MD — Dashboard</title>
+<link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+<div id="loginScreen" class="center-screen">
+  <div class="card" style="width:340px;">
+    <div class="brand">
+      <h1>👑 King Veedour MD</h1>
+      <p>Owner Dashboard</p>
+    </div>
+    <input id="loginUser" placeholder="Username" />
+    <input id="loginPass" type="password" placeholder="Password" />
+    <button id="loginBtn">Sign in</button>
+    <p class="error-text" id="loginError"></p>
+    <p style="text-align:center; margin-top:14px;"><a href="/pair.html">Go to WhatsApp pairing page</a></p>
+  </div>
+</div>
+
+<div id="app" class="app" style="display:none;">
+  <div class="sidebar">
+    <div class="logo">👑 King Veedour MD</div>
+    <nav>
+      <a href="#" data-section="overview" class="active">Dashboard</a>
+      <a href="#" data-section="whatsapp">WhatsApp</a>
+      <a href="#" data-section="commands">Commands</a>
+      <a href="#" data-section="autofeatures">Auto Features</a>
+      <a href="#" data-section="settings">Settings</a>
+      <a href="#" data-section="logs">Logs</a>
+      <a href="#" data-section="backup">Backup / Restore</a>
+      <a href="#" id="logoutLink">Log out</a>
+    </nav>
+  </div>
+
+  <div class="main">
+    <section id="sec-overview" class="section active">
+      <h2>Dashboard Overview</h2>
+      <div class="grid" id="overviewGrid"></div>
+    </section>
+
+    <section id="sec-whatsapp" class="section">
+      <h2>WhatsApp Connection</h2>
+      <p>Status: <span id="waStatusPill" class="status-pill status-disconnected">DISCONNECTED</span></p>
+      <p id="waUser"></p>
+      <button class="secondary" style="width:auto; padding:10px 20px;" id="waLogoutBtn">Log out WhatsApp / re-pair</button>
+      <p style="margin-top:10px;"><a href="/pair.html" target="_blank">Open pairing page</a></p>
+    </section>
+
+    <section id="sec-commands" class="section">
+      <h2>Command Manager</h2>
+      <table>
+        <thead><tr><th>Command</th><th>Category</th><th>Description</th><th>Status</th><th></th></tr></thead>
+        <tbody id="commandsBody"></tbody>
+      </table>
+    </section>
+
+    <section id="sec-autofeatures" class="section">
+      <h2>Auto Features</h2>
+      <div id="autoFeaturesBox"></div>
+    </section>
+
+    <section id="sec-settings" class="section">
+      <h2>Settings</h2>
+      <div id="settingsForm"></div>
+      <button id="saveSettingsBtn" style="width:auto; padding:10px 20px; margin-top:10px;">Save settings</button>
+      <p class="success-text" id="settingsMsg"></p>
+    </section>
+
+    <section id="sec-logs" class="section">
+      <h2>Logs</h2>
+      <table>
+        <thead><tr><th>Time</th><th>Type</th><th>Message</th></tr></thead>
+        <tbody id="logsBody"></tbody>
+      </table>
+    </section>
+
+    <section id="sec-backup" class="section">
+      <h2>Backup &amp; Restore</h2>
+      <button style="width:auto; padding:10px 20px;" id="downloadBackupBtn">Download backup (.json)</button>
+      <div style="margin-top:20px;">
+        <label style="font-size:0.85rem; color:#9fa89b;">Restore from backup file</label>
+        <input type="file" id="restoreFile" accept="application/json" />
+        <button style="width:auto; padding:10px 20px;" id="restoreBtn">Restore</button>
+        <p class="success-text" id="restoreMsg"></p>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script src="/js/dashboard.js"></script>
+</body>
+</html>

@@ -1,0 +1,232 @@
+const loginScreen = document.getElementById('loginScreen');
+const app = document.getElementById('app');
+
+async function checkSession() {
+  const res = await fetch('/api/session');
+  const data = await res.json();
+  if (data.authed) {
+    loginScreen.style.display = 'none';
+    app.style.display = 'flex';
+    initDashboard();
+  } else {
+    loginScreen.style.display = 'flex';
+    app.style.display = 'none';
+  }
+}
+
+document.getElementById('loginBtn').addEventListener('click', async () => {
+  const username = document.getElementById('loginUser').value;
+  const password = document.getElementById('loginPass').value;
+  const res = await fetch('/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password })
+  });
+  if (res.ok) {
+    checkSession();
+  } else {
+    document.getElementById('loginError').textContent = 'Invalid username or password.';
+  }
+});
+
+function initDashboard() {
+  setupNav();
+  loadOverview();
+  loadWhatsapp();
+  loadCommands();
+  loadSettings();
+  loadLogs();
+  setInterval(loadOverview, 5000);
+  setInterval(loadWhatsapp, 3000);
+}
+
+function setupNav() {
+  document.querySelectorAll('.sidebar nav a[data-section]').forEach((a) => {
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      document.querySelectorAll('.sidebar nav a').forEach((x) => x.classList.remove('active'));
+      a.classList.add('active');
+      document.querySelectorAll('.section').forEach((s) => s.classList.remove('active'));
+      document.getElementById('sec-' + a.dataset.section).classList.add('active');
+    });
+  });
+  document.getElementById('logoutLink').addEventListener('click', async (e) => {
+    e.preventDefault();
+    await fetch('/api/logout-session', { method: 'POST' });
+    checkSession();
+  });
+}
+
+function fmtDuration(ms) {
+  const s = Math.floor(ms / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return `${h}h ${m}m`;
+}
+
+async function loadOverview() {
+  const res = await fetch('/api/overview');
+  if (!res.ok) return;
+  const d = await res.json();
+  const grid = document.getElementById('overviewGrid');
+  grid.innerHTML = `
+    <div class="stat-card"><div class="label">Bot</div><div class="value">${d.botName}</div></div>
+    <div class="stat-card"><div class="label">WhatsApp</div><div class="value">${d.whatsapp.state}</div></div>
+    <div class="stat-card"><div class="label">Version</div><div class="value">${d.version}</div></div>
+    <div class="stat-card"><div class="label">Uptime</div><div class="value">${fmtDuration(d.uptimeMs)}</div></div>
+    <div class="stat-card"><div class="label">Commands</div><div class="value">${d.commandCount}</div></div>
+    <div class="stat-card"><div class="label">Enabled</div><div class="value">${d.enabledCommands}</div></div>
+    <div class="stat-card"><div class="label">Disabled</div><div class="value">${d.disabledCommands}</div></div>
+    <div class="stat-card"><div class="label">Commands run</div><div class="value">${d.commandsExecuted}</div></div>
+    <div class="stat-card"><div class="label">Node.js</div><div class="value">${d.system.nodeVersion}</div></div>
+    <div class="stat-card"><div class="label">Free memory</div><div class="value">${d.system.freeMemMB}MB</div></div>
+    <div class="stat-card"><div class="label">CPUs</div><div class="value">${d.system.cpuCount}</div></div>
+  `;
+}
+
+async function loadWhatsapp() {
+  const res = await fetch('/api/connection-status');
+  const d = await res.json();
+  const pill = document.getElementById('waStatusPill');
+  pill.textContent = d.state;
+  pill.className = 'status-pill status-' + d.state.toLowerCase();
+  document.getElementById('waUser').textContent = d.user ? `Linked number: ${d.user.id}` : 'Not linked yet.';
+}
+
+document.getElementById('waLogoutBtn').addEventListener('click', async () => {
+  await fetch('/api/whatsapp/logout', { method: 'POST' });
+  loadWhatsapp();
+});
+
+const COMMAND_META_CACHE = new Map();
+
+async function loadCommands() {
+  const res = await fetch('/api/commands');
+  const cmds = await res.json();
+  const body = document.getElementById('commandsBody');
+  body.innerHTML = cmds.map((c) => `
+    <tr>
+      <td>.${c.name}</td>
+      <td>${c.category}</td>
+      <td>${c.description}</td>
+      <td>${c.enabled ? '🟢 Enabled' : '🔴 Disabled'}</td>
+      <td><button data-cmd="${c.name}" data-enabled="${c.enabled}" class="toggle-cmd" style="width:auto; padding:6px 12px;">${c.enabled ? 'Disable' : 'Enable'}</button></td>
+    </tr>
+  `).join('');
+  body.querySelectorAll('.toggle-cmd').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const name = btn.dataset.cmd;
+      const currentlyEnabled = btn.dataset.enabled === 'true';
+      await fetch(`/api/commands/${name}/toggle`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: !currentlyEnabled })
+      });
+      loadCommands();
+    });
+  });
+}
+
+const AUTO_FEATURES = [
+  ['autoReply', 'Auto Reply (DMs)'],
+  ['autoReact', 'Auto React'],
+  ['autoRead', 'Auto Read'],
+  ['autoTyping', 'Auto Typing'],
+  ['welcomeEnabled', 'Welcome Messages'],
+  ['goodbyeEnabled', 'Goodbye Messages'],
+  ['antilink', 'Anti-Link']
+];
+
+let currentSettings = {};
+
+async function loadSettings() {
+  const res = await fetch('/api/settings');
+  currentSettings = await res.json();
+  renderAutoFeatures();
+  renderSettingsForm();
+}
+
+function renderAutoFeatures() {
+  const box = document.getElementById('autoFeaturesBox');
+  box.innerHTML = AUTO_FEATURES.map(([key, label]) => `
+    <div class="toggle-row">
+      <span>${label}</span>
+      <label><input type="checkbox" data-key="${key}" class="auto-toggle" ${currentSettings[key] ? 'checked' : ''} /> ${currentSettings[key] ? 'ON' : 'OFF'}</label>
+    </div>
+  `).join('');
+  box.querySelectorAll('.auto-toggle').forEach((cb) => {
+    cb.addEventListener('change', async () => {
+      await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [cb.dataset.key]: cb.checked })
+      });
+      loadSettings();
+    });
+  });
+}
+
+const EDITABLE_FIELDS = [
+  ['botName', 'Bot name', 'text'],
+  ['ownerName', 'Owner name', 'text'],
+  ['ownerNumber', 'Owner number', 'text'],
+  ['prefix', 'Prefix', 'text'],
+  ['botPictureUrl', 'Bot picture URL (shown on .menu)', 'text'],
+  ['autoReplyText', 'Auto-reply message', 'textarea'],
+  ['welcomeText', 'Welcome message ({user} = mention)', 'textarea'],
+  ['goodbyeText', 'Goodbye message ({user} = mention)', 'textarea'],
+  ['autoReactEmoji', 'Auto-react emoji', 'text']
+];
+
+function renderSettingsForm() {
+  const form = document.getElementById('settingsForm');
+  form.innerHTML = EDITABLE_FIELDS.map(([key, label, type]) => `
+    <label style="display:block; font-size:0.85rem; color:#9fa89b; margin-top:10px;">${label}</label>
+    ${type === 'textarea'
+      ? `<textarea data-key="${key}" rows="2" style="width:100%; background:#0f120f; color:#fff; border:1px solid #333; border-radius:8px; padding:10px;">${currentSettings[key] || ''}</textarea>`
+      : `<input data-key="${key}" value="${(currentSettings[key] || '').toString().replace(/"/g, '&quot;')}" />`}
+  `).join('');
+}
+
+document.getElementById('saveSettingsBtn').addEventListener('click', async () => {
+  const patch = {};
+  document.querySelectorAll('#settingsForm [data-key]').forEach((el) => {
+    patch[el.dataset.key] = el.value;
+  });
+  const res = await fetch('/api/settings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch)
+  });
+  if (res.ok) {
+    document.getElementById('settingsMsg').textContent = 'Saved.';
+    setTimeout(() => (document.getElementById('settingsMsg').textContent = ''), 2000);
+    loadSettings();
+  }
+});
+
+async function loadLogs() {
+  const res = await fetch('/api/logs?limit=300');
+  const logs = await res.json();
+  document.getElementById('logsBody').innerHTML = logs.map((l) => `
+    <tr><td>${new Date(l.time).toLocaleString()}</td><td>${l.type}</td><td>${l.message}</td></tr>
+  `).join('');
+}
+
+document.getElementById('downloadBackupBtn').addEventListener('click', () => {
+  window.location.href = '/api/backup';
+});
+
+document.getElementById('restoreBtn').addEventListener('click', async () => {
+  const file = document.getElementById('restoreFile').files[0];
+  if (!file) return;
+  const text = await file.text();
+  const res = await fetch('/api/restore', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: text
+  });
+  document.getElementById('restoreMsg').textContent = res.ok ? 'Restored successfully.' : 'Restore failed.';
+});
+
+checkSession();

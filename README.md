@@ -1,0 +1,103 @@
+# King Veedour MD 👑
+
+A real, working WhatsApp bot with phone-number pairing, a web dashboard, and a small
+command manager — built with [Baileys](https://github.com/WhiskeySockets/Baileys),
+Express and plain HTML/JS.
+
+## What this actually is (read this first)
+
+This is a genuine, runnable bot — not a mockup. Everything in the dashboard (uptime,
+WhatsApp status, command counts, logs) comes from the real server process, and the
+pairing code comes directly from WhatsApp via Baileys.
+
+What it is **not**: a 2000+ command bot, or a "hijack/crash/kill group" tool. Those
+features either aren't real things a WhatsApp bot can safely do, or are used to attack
+groups and accounts — I won't build that part. What's here is a solid, honest set of
+~24 working commands, organized so you can add more yourself over time.
+
+### Included commands
+- **General:** `.ping` `.alive` `.runtime` `.owner` `.prefix` `.setprefix` `.menu` `.help`
+- **Automation (owner-only toggles):** `.autoreply` `.autoreact` `.autoread` `.autotyping`
+- **Group:** `.groupinfo` `.admins` `.tagall` `.promote` `.demote` `.welcome` `.goodbye` `.antilink`
+- **Media:** `.sticker` `.toimg` `.vv` (reveal a replied view-once photo/video)
+- **Downloader:** `.play <song name>` (searches YouTube, sends the audio)
+
+### Dashboard
+- Owner login (username/password you set via env vars)
+- Live overview: WhatsApp status, uptime, command counts, memory/CPU — all real
+- WhatsApp pairing page (public, phone-number pairing code — no QR)
+- Command manager (enable/disable each command)
+- Settings (bot name, owner, prefix, auto-feature toggles, welcome/goodbye text)
+- Logs (connections, pairing, commands run, errors)
+- Backup/restore (downloads/restores your settings as JSON — WhatsApp session is
+  never included in this file, on purpose)
+
+---
+
+## 1. Run it locally first
+
+```bash
+npm install
+cp .env.example .env
+# edit .env: set ADMIN_PASSWORD, SESSION_SECRET, OWNER_NUMBER at minimum
+npm start
+```
+
+Open `http://localhost:3000/pair.html` to pair WhatsApp, and
+`http://localhost:3000` to log into the dashboard.
+
+## 2. Push to GitHub
+
+```bash
+git init
+git add .
+git commit -m "King Veedour MD v5.0.0"
+git branch -M main
+git remote add origin https://github.com/<your-username>/<your-repo>.git
+git push -u origin main
+```
+
+## 3. Deploy on Railway
+
+1. Railway → **New Project** → **Deploy from GitHub repo** → pick this repo.
+2. Railway detects the `Dockerfile` and builds it automatically.
+3. **Add a Volume** (Railway → your service → Settings → Volumes), mount it at `/data`.
+   This is what keeps your WhatsApp session and settings alive across restarts/deploys
+   — without it, you'd have to re-pair every time Railway redeploys.
+4. Set these **environment variables** on the service:
+
+   | Variable | Value |
+   |---|---|
+   | `ADMIN_USERNAME` | your choice |
+   | `ADMIN_PASSWORD` | a strong password — don't reuse this anywhere else |
+   | `SESSION_SECRET` | a long random string |
+   | `BOT_NAME` | King Veedour MD |
+   | `OWNER_NAME` | your name |
+   | `OWNER_NUMBER` | your WhatsApp number, digits only, with country code |
+   | `PREFIX` | `.` |
+   | `AUTH_DIR` | `/data/auth` |
+   | `DB_FILE` | `/data/store.json` |
+
+5. Deploy. Railway will give you a public URL like `https://<something>.up.railway.app`.
+   That's your real dashboard URL — bookmark it.
+6. Visit `https://<your-url>/pair.html`, enter your WhatsApp number, press
+   **GENERATE PAIRING CODE**. WhatsApp will prompt you on your phone to link a device —
+   enter the code shown on the page there.
+7. Once linked, the pairing page shows **CONNECTED** and the bot is live. Log into
+   `https://<your-url>` with your admin credentials to manage it.
+
+### A couple of things to be upfront about
+- Railway's free tier sleeps/limits usage; for a bot that must stay online 24/7 you'll
+  likely want a paid Railway plan (or a small VPS with PM2, which this same code also
+  runs on unmodified).
+- WhatsApp can rate-limit or ban numbers that behave like spam bots (mass messaging,
+  aggressive auto-reply in groups, etc.) — that risk is inherent to any Baileys-based
+  bot, not something a dashboard setting can turn off.
+- I can't click through Railway's UI for you from here, but every step above is exact
+  and in order — ping me if any step errors and I'll help you fix it.
+
+## Adding more commands
+
+Open `src/commands/general.js` (or `group.js` / `media.js` / `downloader.js`) and add
+a new `register('name', { category, description, handler })` block — it will show up
+in `.menu` and the dashboard's command manager automatically.
