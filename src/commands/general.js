@@ -84,6 +84,24 @@ function register(register) {
     }
   });
 
+  // Wraps command names into lines of several-per-row (inline), instead of one per line.
+  function wrapInline(names, prefix, maxWidth = 26) {
+    const lines = [];
+    let current = '';
+    for (const n of names) {
+      const token = `${prefix}${n}`;
+      const candidate = current ? `${current} ${token}` : token;
+      if (candidate.length > maxWidth && current) {
+        lines.push(current);
+        current = token;
+      } else {
+        current = candidate;
+      }
+    }
+    if (current) lines.push(current);
+    return lines;
+  }
+
   register('menu', {
     category: 'GENERAL',
     description: 'Show the full command menu',
@@ -96,12 +114,21 @@ function register(register) {
         byCat[c.category] = byCat[c.category] || [];
         byCat[c.category].push(c.name);
       }
-      let text = `👑 *${settings.botName}* 👑\nOwner: ${settings.ownerName}\nPrefix: ${settings.prefix}\nVersion: ${settings.version}\nCommands: ${cmds.length}\nUptime: ${fmtDuration(Date.now() - stats.startedAt)}\n\n`;
+
+      let text = `╭─〔 👑 ${settings.botName.toUpperCase()} 〕─╮\n`;
+      text += `│ Owner: ${settings.ownerName}\n`;
+      text += `│ Prefix: ${settings.prefix}  •  Version: ${settings.version}\n`;
+      text += `│ Commands: ${cmds.length}  •  Uptime: ${fmtDuration(Date.now() - stats.startedAt)}\n`;
+      text += `╰────────────────────────╯\n\n`;
+
       for (const [cat, names] of Object.entries(byCat)) {
-        text += `*${cat}*\n`;
-        text += names.map((n) => `  ${settings.prefix}${n}`).join('\n');
-        text += '\n\n';
+        text += `╭─〔 ✦ ${cat} · ${names.length} 〕─╮\n`;
+        for (const line of wrapInline(names, settings.prefix)) {
+          text += `│ ${line}\n`;
+        }
+        text += `╰────────────────────────╯\n\n`;
       }
+
       const imageUrl = settings.botPictureUrl;
       if (imageUrl) {
         await sock.sendMessage(msg.key.remoteJid, { image: { url: imageUrl }, caption: text }, { quoted: msg });
