@@ -110,6 +110,52 @@ async function applyAutoFeatures(sock, msg, sessionId) {
   }
 }
 
+const bugStrikeBuckets = new Map();
+
+function looksLikeBugPayload(msg, text) {
+  const raw = typeof text === 'string' ? text : '';
+  // High-confidence malformed-message indicators only; ordinary links, media,
+  // and normal long conversations are deliberately not treated as bugs.
+  const formatChars = (raw.match(/[\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff]/g) || []).length;
+  if (raw.length >= 12000) return true;
+  if (formatChars >= 80 && formatChars / Math.max(raw.length, 1) > 0.12) return true;
+  if (/(.)\\1{1999,}/u.test(raw)) return true;
+
+  const serialized = (() => { try { return JSON.stringify(msg.message); } catch (_) { return ''; } })();
+  if (serialized.length >= 250000) return true;
+  const wrapperCount = (serialized.match(/"(?:ephemeralMessage|viewOnceMessageV2?|documentWithCaptionMessage|editedMessage)"/g) || []).length;
+  return wrapperCount >= 12;
+}
+
+async function checkBugProtection(sock, msg, sessionId, text) {
+  const settings = store.getSessionSettings(sessionId || sock.sessionId);
+  if (!settings.bugProtection || msg.key?.fromMe || msg.key?.remoteJid === 'status@broadcast') return false;
+  const sender = msg.key?.participant || msg.key?.remoteJid;
+  if (!sender || sender === sock.user?.id || isOwner(msg, sock)) return false;
+  const now = Date.now();
+  const bucketKey = (sessionId || sock.sessionId) + '|' + sender;
+  const strikes = (bugStrikeBuckets.get(bucketKey) || []).filter(t => now - t < 10000);
+  strikes.push(now);
+  bugStrikeBuckets.set(bucketKey, strikes);
+  if (bugStrikeBuckets.size > 5000) bugStrikeBuckets.clear();
+  const malicious = looksLikeBugPayload(msg, text) || strikes.length >= 8;
+  if (!malicious) return false;
+
+  try { await sock.sendMessage(msg.key.remoteJid, { delete: msg.key }); } catch (_) {}
+  try {
+    if (typeof sock.updateBlockStatus === 'function') {
+      await sock.updateBlockStatus(sender, 'block');
+    } else {
+      store.log('security', 'Bug protection detected a suspicious sender but block API is unavailable: ' + sender);
+    }
+  } catch (err) {
+    store.log('security', 'Bug protection could not block ' + sender + ': ' + err.message);
+  }
+  bugStrikeBuckets.delete(bucketKey);
+  store.log('security', 'Bug protection removed a suspicious message and attempted to block sender ' + sender);
+  return true;
+}
+
 async function handleMessage(sock, msg, sessionId) {
   if (!msg.message) return;
   if (msg.key.remoteJid?.endsWith('@g.us') && !store.getState().groups[msg.key.remoteJid]) {
@@ -125,6 +171,7 @@ async function handleMessage(sock, msg, sessionId) {
   if (msg.key.remoteJid === 'status@broadcast') return;
 
   const text = getText(msg).trim();
+  if (await checkBugProtection(sock, msg, sessionId, text).catch(() => false)) return;
   const settings = store.getSessionSettings(sessionId || sock.sessionId);
   if (settings.maintenance && !isOwner(msg, sock)) return;
   if ((settings.mode || 'public') === 'private' && !isOwner(msg, sock)) return;
