@@ -84,41 +84,71 @@ async function loadOverview() {
   `;
 }
 
-async function loadWhatsapp() {
-  const res = await fetch('/api/sessions');
-  if (!res.ok) return;
-  const sessions = await res.json();
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[char]);
+}
+
+let allSessions = [];
+
+function renderWhatsappSessions() {
+  const query = (document.getElementById('sessionSearch')?.value || '').trim().toLowerCase();
+  const sessions = allSessions.filter((s) => {
+    const number = s.user?.id ? s.user.id.split(':')[0] : (s.phoneNumber || '');
+    return [number, s.label, s.id, s.state].some((v) => String(v || '').toLowerCase().includes(query));
+  });
   const body = document.getElementById('sessionsBody');
+  const summary = document.getElementById('sessionSummary');
+  const connected = allSessions.filter((s) => s.state === 'CONNECTED').length;
+  if (summary) summary.textContent = `${connected} connected · ${allSessions.length} total sessions`;
   if (!sessions.length) {
-    body.innerHTML = `<tr><td colspan="4" style="color:#9fa89b;">No numbers paired yet. Use the pairing page to add one.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="5" style="color:#9fa89b;">${allSessions.length ? 'No sessions match your search.' : 'No numbers paired yet. Share the pairing page to add one.'}</td></tr>`;
     return;
   }
-  body.innerHTML = sessions.map((s) => `
-    <tr>
-      <td>${s.user?.id ? '+' + s.user.id.split(':')[0] : (s.phoneNumber ? '+' + s.phoneNumber : '(pairing...)')}</td>
-      <td><span class="status-pill status-${s.state.toLowerCase()}">${s.state}</span></td>
-      <td>${s.createdAt ? new Date(s.createdAt).toLocaleString() : ''}</td>
-      <td>
-        <button data-id="${s.id}" class="session-logout" style="width:auto; padding:6px 12px;">Log out</button>
-        <button data-id="${s.id}" class="session-remove secondary" style="width:auto; padding:6px 12px;">Remove</button>
-      </td>
-    </tr>
-  `).join('');
+  body.innerHTML = sessions.map((s) => {
+    const number = s.user?.id ? '+' + s.user.id.split(':')[0] : (s.phoneNumber ? '+' + s.phoneNumber : '(pairing...)');
+    const status = String(s.state || 'UNKNOWN').toLowerCase().replace(/[^a-z_]/g, '');
+    return `
+      <tr>
+        <td><strong>${escapeHtml(number)}</strong><div class="muted-cell">${escapeHtml(s.label || 'WhatsApp session')}</div><div class="muted-cell">ID: ${escapeHtml(s.id)}</div></td>
+        <td><span class="status-pill status-${status}">${escapeHtml(s.state || 'UNKNOWN')}</span>${s.lastError ? `<div class="session-error">${escapeHtml(s.lastError)}</div>` : ''}</td>
+        <td>${s.createdAt ? escapeHtml(new Date(s.createdAt).toLocaleString()) : '—'}</td>
+        <td>
+          <button data-id="${escapeHtml(s.id)}" class="session-logout" style="width:auto;padding:6px 12px;" ${s.state === 'DISCONNECTED' || s.state === 'LOGGED_OUT' ? 'disabled' : ''}>Log out</button>
+          <button data-id="${escapeHtml(s.id)}" class="session-remove secondary" style="width:auto;padding:6px 12px;">Remove</button>
+        </td>
+      </tr>`;
+  }).join('');
 
   body.querySelectorAll('.session-logout').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      await fetch(`/api/sessions/${btn.dataset.id}/logout`, { method: 'POST' });
-      loadWhatsapp();
+      btn.disabled = true;
+      const res = await fetch(`/api/sessions/${encodeURIComponent(btn.dataset.id)}/logout`, { method: 'POST' });
+      if (!res.ok) alert('Could not log out this session.');
+      await loadWhatsapp();
     });
   });
   body.querySelectorAll('.session-remove').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      if (!confirm('Remove this number? It will need to be paired again from scratch.')) return;
-      await fetch(`/api/sessions/${btn.dataset.id}`, { method: 'DELETE' });
-      loadWhatsapp();
+      if (!confirm('Remove this WhatsApp session? It will need to be paired again.')) return;
+      btn.disabled = true;
+      const res = await fetch(`/api/sessions/${encodeURIComponent(btn.dataset.id)}`, { method: 'DELETE' });
+      if (!res.ok) alert('Could not remove this session.');
+      await loadWhatsapp();
     });
   });
 }
+
+async function loadWhatsapp() {
+  const res = await fetch('/api/sessions');
+  if (!res.ok) return;
+  allSessions = await res.json();
+  renderWhatsappSessions();
+}
+
+document.getElementById('sessionSearch')?.addEventListener('input', renderWhatsappSessions);
+document.getElementById('refreshSessionsBtn')?.addEventListener('click', loadWhatsapp);
 
 const COMMAND_META_CACHE = new Map();
 
@@ -149,115 +179,15 @@ async function loadCommands() {
   });
 }
 
-const AUTO_FEATURES = [
-  ['autoReply', 'Auto Reply (DMs)'],
-  ['autoReact', 'Auto React'],
-  ['autoRead', 'Auto Read'],
-  ['autoTyping', 'Auto Typing'],
-  ['welcomeEnabled', 'Welcome Messages'],
-  ['goodbyeEnabled', 'Goodbye Messages'],
-  ['antilink', 'Anti-Link']
-];
-
 let currentSettings = {};
 
 async function loadSettings() {
   const res = await fetch('/api/settings');
   currentSettings = await res.json();
-  renderAutoFeatures();
+  const automationBox = document.getElementById('autoFeaturesBox');
+  if (automationBox) automationBox.textContent = 'Automation is controlled separately inside each WhatsApp session. Send .autoreply on/off, .autoreact on/off, .autoread on/off, .autotyping on/off, .welcome on/off, .goodbye on/off or .antilink on/off in that session.';
   renderSettingsForm();
   renderMenuPicturePreview();
-}
-
-function renderMenuPicturePreview() {
-  const img = document.getElementById('menuPicPreview');
-  const hasPicture = currentSettings.botPicturePath || currentSettings.botPictureUrl;
-  if (hasPicture) {
-    // Cache-bust so a re-upload with the same filename shows immediately.
-    img.src = currentSettings.botPicturePath
-      ? `/uploads/menu-picture.png?v=${Date.now()}`
-      : currentSettings.botPictureUrl;
-    img.onerror = () => {
-      // Try the other common extensions if .png isn't the one that was saved.
-      const exts = ['jpg', 'webp'];
-      let i = 0;
-      const tryNext = () => {
-        if (i >= exts.length) { img.style.display = 'none'; return; }
-        img.src = `/uploads/menu-picture.${exts[i++]}?v=${Date.now()}`;
-      };
-      img.onerror = tryNext;
-      tryNext();
-    };
-    img.style.display = 'block';
-  } else {
-    img.style.display = 'none';
-  }
-}
-
-function fileToDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
-
-document.getElementById('menuPicUploadBtn').addEventListener('click', async () => {
-  const fileInput = document.getElementById('menuPicFile');
-  const msg = document.getElementById('menuPicMsg');
-  msg.textContent = '';
-  const file = fileInput.files[0];
-  if (!file) {
-    msg.textContent = 'Choose an image file first.';
-    return;
-  }
-  if (file.size > 8 * 1024 * 1024) {
-    msg.textContent = 'Image is too large (max 8MB).';
-    return;
-  }
-  const dataUrl = await fileToDataUrl(file);
-  const res = await fetch('/api/settings/menu-picture', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ dataUrl })
-  });
-  const data = await res.json();
-  if (res.ok) {
-    msg.className = 'success-text';
-    msg.textContent = 'Uploaded.';
-    fileInput.value = '';
-    loadSettings();
-  } else {
-    msg.className = 'error-text';
-    msg.textContent = data.error || 'Upload failed.';
-  }
-});
-
-document.getElementById('menuPicRemoveBtn').addEventListener('click', async () => {
-  await fetch('/api/settings/menu-picture', { method: 'DELETE' });
-  document.getElementById('menuPicMsg').textContent = '';
-  loadSettings();
-});
-
-function renderAutoFeatures() {
-  const box = document.getElementById('autoFeaturesBox');
-  box.innerHTML = AUTO_FEATURES.map(([key, label]) => `
-    <div class="toggle-row">
-      <span>${label}</span>
-      <label><input type="checkbox" data-key="${key}" class="auto-toggle" ${currentSettings[key] ? 'checked' : ''} /> ${currentSettings[key] ? 'ON' : 'OFF'}</label>
-    </div>
-  `).join('');
-  box.querySelectorAll('.auto-toggle').forEach((cb) => {
-    cb.addEventListener('change', async () => {
-      await fetch('/api/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ [cb.dataset.key]: cb.checked })
-      });
-      loadSettings();
-    });
-  });
 }
 
 const EDITABLE_FIELDS = [
@@ -265,10 +195,7 @@ const EDITABLE_FIELDS = [
   ['ownerName', 'Owner name', 'text'],
   ['ownerNumber', 'Owner number', 'text'],
   ['prefix', 'Prefix', 'text'],
-  ['autoReplyText', 'Auto-reply message', 'textarea'],
-  ['welcomeText', 'Welcome message ({user} = mention)', 'textarea'],
-  ['goodbyeText', 'Goodbye message ({user} = mention)', 'textarea'],
-  ['autoReactEmoji', 'Auto-react emoji', 'text']
+  ['maxSessions', 'Maximum paired WhatsApp numbers (1–500)', 'number']
 ];
 
 function renderSettingsForm() {
@@ -276,15 +203,15 @@ function renderSettingsForm() {
   form.innerHTML = EDITABLE_FIELDS.map(([key, label, type]) => `
     <label style="display:block; font-size:0.85rem; color:#9fa89b; margin-top:10px;">${label}</label>
     ${type === 'textarea'
-      ? `<textarea data-key="${key}" rows="2" style="width:100%; background:#0f120f; color:#fff; border:1px solid #333; border-radius:8px; padding:10px;">${currentSettings[key] || ''}</textarea>`
-      : `<input data-key="${key}" value="${(currentSettings[key] || '').toString().replace(/"/g, '&quot;')}" />`}
+      ? `<textarea data-key="${key}" rows="2" style="width:100%; background:#0f120f; color:#fff; border:1px solid #333; border-radius:8px; padding:10px;">${escapeHtml(currentSettings[key] || '')}</textarea>`
+      : `<input data-key="${key}" type="${type === 'number' ? 'number' : 'text'}" ${type === 'number' ? 'min="1" max="500" step="1"' : ''} value="${escapeHtml(currentSettings[key] ?? '')}" />`}
   `).join('');
 }
 
 document.getElementById('saveSettingsBtn').addEventListener('click', async () => {
   const patch = {};
   document.querySelectorAll('#settingsForm [data-key]').forEach((el) => {
-    patch[el.dataset.key] = el.value;
+    patch[el.dataset.key] = el.type === 'number' ? Number(el.value) : el.value;
   });
   const res = await fetch('/api/settings', {
     method: 'POST',

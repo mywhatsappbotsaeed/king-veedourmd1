@@ -64,6 +64,7 @@ async function startSession(sessionId) {
     syncFullHistory: false
   });
   rt.sock = sock;
+  sock.sessionId = sessionId;
 
   sock.ev.on('creds.update', saveCreds);
 
@@ -103,7 +104,7 @@ async function startSession(sessionId) {
     if (type !== 'notify') return;
     for (const msg of messages) {
       try {
-        await handleMessage(sock, msg);
+        await handleMessage(sock, msg, sessionId);
       } catch (err) {
         store.log('error', `Command handling error (session ${sessionId}): ${err.message}`);
       }
@@ -112,7 +113,7 @@ async function startSession(sessionId) {
 
   sock.ev.on('group-participants.update', async (update) => {
     try {
-      await handleGroupParticipantsUpdate(sock, update);
+      await handleGroupParticipantsUpdate(sock, update, sessionId);
     } catch (err) {
       store.log('error', `Group update handling error (session ${sessionId}): ${err.message}`);
     }

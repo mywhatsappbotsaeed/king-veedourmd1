@@ -17,17 +17,20 @@ groups and accounts — I won't build that part. What's here is a solid, honest 
 
 ### Included commands
 - **General:** `.ping` `.alive` `.runtime` `.owner` `.prefix` `.setprefix` `.menu` `.help`
-- **Automation (owner-only toggles):** `.autoreply` `.autoreact` `.autoread` `.autotyping`
+- **Automation (per-session WhatsApp controls):** `.autoreply on|off` `.autoreact on|off` `.autoread on|off` `.autotyping on|off` `.welcome on|off` `.goodbye on|off` `.antilink on|off`
 - **Group:** `.groupinfo` `.admins` `.tagall` `.promote` `.demote` `.welcome` `.goodbye` `.antilink`
 - **Media:** `.sticker` `.toimg` `.vv` (reveal a replied view-once photo/video)
 - **Downloader:** `.play <song name>` (searches YouTube, sends the audio)
 
-### Multi-pairing
+### Private automation settings per WhatsApp session
+Every paired number has its own saved automation preferences. Commands such as `.autoreply on`, `.autoreact off`, `.autoread on`, `.autotyping on`, `.welcome on`, `.goodbye off`, and `.antilink on` change only the WhatsApp session that received the command. A different paired number keeps its own settings unchanged. Settings are persisted separately per session across restarts. The paired account can manage its own settings from WhatsApp; no global automation switch is used.
+
+### Multi-pairing — pairing code only
 This isn't locked to one WhatsApp number. The pairing page (`/pair.html`) can be used
-by anyone, as many times as needed — each time, it opens a brand new, independent
+by anyone, as many times as allowed by the owner — each time, it opens a brand new, independent
 WhatsApp connection ("session"). So you (and anyone you share the pairing link with)
 can each link your own number, and all of them run the exact same bot and command set
-side by side. The owner dashboard's "WhatsApp Connections" page lists every paired
+side by side. Pairing is by WhatsApp phone-number pairing code only; the web UI does not offer a QR-code flow. The owner dashboard's "WhatsApp Connections" page lists every paired
 number with its live status, and lets you log out or fully remove any of them.
 
 ### Dashboard
@@ -35,8 +38,8 @@ number with its live status, and lets you log out or fully remove any of them.
 - Live overview: how many numbers are connected, uptime, command counts, memory/CPU — all real
 - WhatsApp pairing page (public — phone-number pairing code, no QR, supports multiple numbers)
 - WhatsApp Connections page (owner-only): every paired number, its status, log out / remove
-- Command manager (enable/disable each command, shared across every paired number)
-- Settings (bot name, owner, prefix — default `.` — auto-feature toggles, welcome/goodbye text, menu picture upload)
+- Command manager (command availability is shared; automation preferences are private to each WhatsApp session)
+- Settings (bot identity, menu picture upload, and configurable session capacity from 1–500). Automation toggles are controlled inside each WhatsApp session.
 - Logs (connections, pairing, commands run, errors)
 - Backup/restore (downloads/restores your settings as JSON — WhatsApp sessions are
   never included in this file, on purpose — re-pair each number separately after a restore)
