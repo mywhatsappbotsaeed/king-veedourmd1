@@ -3,9 +3,12 @@ const store = require('../store');
 const { toMonospace, box } = require('../font');
 
 function isOwner(msg, sock) {
+  if (msg?.key?.fromMe) return true;
+  const sender = String(msg?.key?.participant || msg?.key?.remoteJid || '').replace(/[^0-9]/g, '');
+  if (!sender) return false;
   const sessionNumber = String(sock?.user?.id || '').split(':')[0].replace(/[^0-9]/g, '');
-  const sender = String(msg.key.participant || msg.key.remoteJid || '').replace(/[^0-9]/g, '');
-  return !!sessionNumber && (msg.key.fromMe || sender.endsWith(sessionNumber));
+  const configured = String(store.getSessionSettings(sock?.sessionId).ownerNumber || store.getState().settings.ownerNumber || '').replace(/[^0-9]/g, '');
+  return [sessionNumber, configured].filter(n => n.length >= 8).some(n => sender === n || sender.endsWith(n));
 }
 
 function fmtDuration(ms) {
