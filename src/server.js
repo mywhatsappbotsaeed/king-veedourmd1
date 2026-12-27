@@ -530,8 +530,8 @@ function createServer() {
       ai: {
         provider: 'openai',
         model: settings.aiModel || process.env.OPENAI_MODEL || 'gpt-4o-mini',
-        configured: !!process.env.OPENAI_API_KEY,
-        keySource: 'OPENAI_API_KEY environment variable'
+        configured: !!(store.getSecret('OPENAI_API_KEY', process.env.SESSION_SECRET) || process.env.OPENAI_API_KEY),
+        keySource: store.getSecret('OPENAI_API_KEY', process.env.SESSION_SECRET) ? 'Encrypted dashboard secret' : 'OPENAI_API_KEY environment variable'
       },
       integrations: [
         { id: 'libretranslate', name: 'LibreTranslate', configured: !!process.env.LIBRETRANSLATE_URL, setting: 'LIBRETRANSLATE_URL' },
@@ -539,6 +539,25 @@ function createServer() {
         { id: 'tmdb', name: 'TMDB', configured: !!process.env.TMDB_API_KEY, setting: 'TMDB_API_KEY' },
         { id: 'screenshot', name: 'ScreenshotOne', configured: !!process.env.SCREENSHOT_API_KEY, setting: 'SCREENSHOT_API_KEY' }
       ]
+    });
+  });
+
+  app.post('/api/admin/integrations', requireAuth, (req, res) => {
+    const input = req.body && typeof req.body === 'object' ? req.body : {};
+    const model = typeof input.model === 'string' ? input.model.trim() : '';
+    if (model && !/^[A-Za-z0-9._:-]{1,80}$/.test(model)) return res.status(400).json({ error: 'AI model name contains unsupported characters.' });
+    if (input.apiKey !== undefined && typeof input.apiKey !== 'string') return res.status(400).json({ error: 'API key must be text.' });
+    if (input.apiKey && input.apiKey.length > 1000) return res.status(400).json({ error: 'API key is too long.' });
+    if (input.apiKey && !process.env.SESSION_SECRET) return res.status(503).json({ error: 'Set a stable SESSION_SECRET before storing encrypted integration credentials.' });
+    if (model) store.updateSettings({ aiModel: model });
+    if (input.apiKey) store.setSecret('OPENAI_API_KEY', input.apiKey, process.env.SESSION_SECRET);
+    if (input.clearApiKey === true) store.deleteSecret('OPENAI_API_KEY');
+    store.log('integrations', 'AI integration settings updated');
+    res.json({
+      ok: true,
+      model: store.getState().settings.aiModel || process.env.OPENAI_MODEL || 'gpt-4o-mini',
+      configured: !!(store.getSecret('OPENAI_API_KEY', process.env.SESSION_SECRET) || process.env.OPENAI_API_KEY),
+      keySource: store.getSecret('OPENAI_API_KEY', process.env.SESSION_SECRET) ? 'Encrypted dashboard secret' : 'OPENAI_API_KEY environment variable'
     });
   });
 
