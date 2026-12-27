@@ -18,7 +18,7 @@ function defaultState() {
   return {
     settings: { ...defaultSettings(), maxSessions: Math.max(1, Math.min(Number(process.env.MAX_SESSIONS) || 50, 500)) },
     sessionSettings: {}, commands: {}, groups: {}, sessions: {}, logs: [],
-    stats: { startedAt: Date.now(), commandsExecuted: 0 }
+    stats: { startedAt: Date.now(), commandsExecuted: 0, commandStats: {}, userStats: {} }
   };
 }
 let state = defaultState();
@@ -28,6 +28,9 @@ function load() {
       const parsed = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
       state = { ...defaultState(), ...parsed };
       state.settings = { ...defaultState().settings, ...(parsed.settings || {}) };
+      state.stats = { ...defaultState().stats, ...(parsed.stats || {}) };
+      state.stats.commandStats = state.stats.commandStats || {};
+      state.stats.userStats = state.stats.userStats || {};
       state.sessionSettings = parsed.sessionSettings || {};
       // Migrate old global automation values into each existing session once.
       for (const id of Object.keys(state.sessions || {})) {
@@ -50,7 +53,7 @@ function updateSessionSettings(id, patch) {
   state.sessionSettings[id] = { ...getSessionSettings(id), ...patch }; save(); return getSessionSettings(id);
 }
 function log(type, message) { state.logs.unshift({ time: Date.now(), type, message }); if (state.logs.length > 2000) state.logs.length = 2000; save(); }
-function incCommandCount() { state.stats.commandsExecuted += 1; save(); }
+function incCommandCount(name, user) { state.stats.commandsExecuted += 1; if (name) state.stats.commandStats[name] = (state.stats.commandStats[name] || 0) + 1; if (user) state.stats.userStats[user] = (state.stats.userStats[user] || 0) + 1; save(); }
 function setCommandEnabled(name, enabled) { state.commands[name] = { ...(state.commands[name] || {}), enabled }; save(); }
 function isCommandEnabled(name) { const c = state.commands[name]; return !c || c.enabled !== false; }
 function addSession(id, meta) { state.sessions[id] = meta; state.sessionSettings[id] = sessionDefaults(); save(); }
@@ -58,5 +61,5 @@ function updateSession(id, patch) { state.sessions[id] = { ...(state.sessions[id
 function removeSession(id) { delete state.sessions[id]; delete state.sessionSettings[id]; save(); }
 function listSessions() { return Object.values(state.sessions); }
 function backup() { return JSON.stringify(state, null, 2); }
-function restore(json) { const parsed = JSON.parse(json); state = { ...defaultState(), ...parsed }; state.sessionSettings = parsed.sessionSettings || {}; save(); }
+function restore(json) { const parsed = JSON.parse(json); state = { ...defaultState(), ...parsed }; state.stats = { ...defaultState().stats, ...(parsed.stats || {}) }; state.stats.commandStats = state.stats.commandStats || {}; state.stats.userStats = state.stats.userStats || {}; state.sessionSettings = parsed.sessionSettings || {}; save(); }
 module.exports = { load, save, getState, updateSettings, getSessionSettings, updateSessionSettings, log, incCommandCount, setCommandEnabled, isCommandEnabled, addSession, updateSession, removeSession, listSessions, backup, restore };
