@@ -21,14 +21,14 @@
 
     <div id="formStep">
       <label style="font-size:0.85rem; color:#9fa89b;">WhatsApp number (with country code, no + or spaces)</label>
-      <input id="numberInput" placeholder="2348012345678" />
+      <input id="numberInput" type="tel" inputmode="numeric" autocomplete="tel" placeholder="2348012345678" />
       <button id="generateBtn" type="button">REQUEST WHATSAPP CODE</button>
       <p class="error-text" id="errorText"></p>
     </div>
 
     <div id="codeStep" style="display:none;">
       <p class="pair-instructions">
-        Open WhatsApp → Linked Devices → Link with phone number, then enter this code:
+        On the same phone number, open WhatsApp → Settings → Linked Devices → Link a Device → Link with phone number instead. Enter this code:
       </p>
       <div class="pair-code" id="pairCode" aria-live="polite">------</div>
       <div class="pair-actions">
