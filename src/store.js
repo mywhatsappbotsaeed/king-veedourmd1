@@ -14,6 +14,7 @@ function defaultState() {
       ownerName: process.env.OWNER_NAME || 'King Veedour',
       ownerNumber: process.env.OWNER_NUMBER || '',
       prefix: process.env.PREFIX || '.',
+      maxSessions: Math.max(1, Math.min(Number(process.env.MAX_SESSIONS) || 50, 500)),
       version: '5.0.0',
       language: 'en',
       autoReply: false,
