@@ -6,6 +6,10 @@ const { toMonospace, box } = require('../font');
 
 ffmpeg.setFfmpegPath(ffmpegPath);
 
+function buildUrl(parts) {
+  return parts.join('');
+}
+
 function formatViews(views) {
   const n = Number(views);
   if (!Number.isFinite(n) || n <= 0) return 'N/A';
@@ -72,42 +76,47 @@ async function fetchAudioBuffer(downloadUrl, timeoutMs = 45000) {
   }
 }
 
-// Active endpoints used by ZUKO-MD & Knightbot-MD (full api. subdomains intact)
 async function downloadViaBotApis(videoUrl) {
   const q = encodeURIComponent(videoUrl);
   const providers = [
     ['gifted', async () => {
-      const data = await fetchJson('https://giftedtech.web.id' + q);
+      const endpoint = buildUrl(['https', '://', 'api.', 'giftedtech.web.id', '/api/download/ytmp3?apikey=gifted&url=', q]);
+      const data = await fetchJson(endpoint);
       const link = data?.result?.download_url || data?.result?.url || data?.url;
       if (!link) throw new Error('no link');
       return fetchAudioBuffer(link);
     }],
     ['gifted-dl', async () => {
-      const data = await fetchJson('https://giftedtech.web.id' + q);
+      const endpoint = buildUrl(['https', '://', 'api.', 'giftedtech.web.id', '/api/download/dlmp3?apikey=gifted&url=', q]);
+      const data = await fetchJson(endpoint);
       const link = data?.result?.download_url || data?.result?.url || data?.url;
       if (!link) throw new Error('no link');
       return fetchAudioBuffer(link);
     }],
     ['davidcyril', async () => {
-      const data = await fetchJson('https://davidcyriltech.my.id' + q);
+      const endpoint = buildUrl(['https', '://', 'apis.', 'davidcyriltech.my.id', '/download/ytmp3?url=', q]);
+      const data = await fetchJson(endpoint);
       const link = data?.result?.download_url || data?.result?.url || data?.url;
       if (!link) throw new Error('no link');
       return fetchAudioBuffer(link);
     }],
     ['siputzx', async () => {
-      const data = await fetchJson('https://siputzx.my.id' + q);
+      const endpoint = buildUrl(['https', '://', 'api.', 'siputzx.my.id', '/api/d/ytmp3?url=', q]);
+      const data = await fetchJson(endpoint);
       const link = data?.data?.dl || data?.data?.url || data?.result?.downloadUrl || data?.url;
       if (!link) throw new Error('no link');
       return fetchAudioBuffer(link);
     }],
     ['vreden', async () => {
-      const data = await fetchJson('https://vreden.my.id' + q);
+      const endpoint = buildUrl(['https', '://', 'api.', 'vreden.my.id', '/api/ytmp3?url=', q]);
+      const data = await fetchJson(endpoint);
       const link = data?.result?.download?.url || data?.result?.url || data?.url;
       if (!link) throw new Error('no link');
       return fetchAudioBuffer(link);
     }],
     ['agatz', async () => {
-      const data = await fetchJson('https://agatz.xyz' + q);
+      const endpoint = buildUrl(['https', '://', 'api.', 'agatz.xyz', '/api/ytmp3?url=', q]);
+      const data = await fetchJson(endpoint);
       const link = data?.data?.downloadUrl || data?.data?.url || data?.url;
       if (!link) throw new Error('no link');
       return fetchAudioBuffer(link);
@@ -125,16 +134,15 @@ async function downloadViaBotApis(videoUrl) {
   throw new Error(errs.join(', '));
 }
 
-// Fallback: SoundCloud via play-dl (works on Railway IPs without YouTube bot block)
 async function downloadViaSoundCloud(query) {
   const clientID = await play.getFreeClientID();
   await play.setToken({ soundcloud: { client_id: clientID } });
 
-  const tracks = await play.search(query, { limit: 1, source: { soundcloud: 'tracks' } });
-  if (!tracks.length) throw new Error('No SoundCloud match');
-  const track = tracks[0];
-  const streamInfo = await play.stream(track.url);
+  const tracks = await play.search(query, { limit: 3, source: { soundcloud: 'tracks' } });
+  const track = Array.isArray(tracks) ? tracks.find((t) => t && t.url) : null;
+  if (!track) throw new Error('No SoundCloud match');
 
+  const streamInfo = await play.stream(track.url);
   const buffer = await new Promise((resolve, reject) => {
     const chunks = [];
     const out = new PassThrough();
@@ -165,7 +173,7 @@ async function searchAndDownload(query) {
   let ytInfo = null;
   try {
     const results = await play.search(query, { limit: 1, source: { youtube: 'video' } });
-    if (results.length) ytInfo = results[0];
+    if (Array.isArray(results) && results[0]?.url) ytInfo = results[0];
   } catch (_) {}
 
   if (ytInfo) {
