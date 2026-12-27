@@ -116,12 +116,16 @@ function createServer() {
   if (production && (
     !process.env.ADMIN_USERNAME ||
     process.env.ADMIN_USERNAME.toLowerCase() === 'admin' ||
+    process.env.ADMIN_USERNAME === 'choose-a-unique-username' ||
     !process.env.ADMIN_PASSWORD ||
     process.env.ADMIN_PASSWORD.length < 16 ||
     process.env.ADMIN_PASSWORD === 'change-this-password' ||
+    process.env.ADMIN_PASSWORD.startsWith('replace-') ||
+    process.env.ADMIN_PASSWORD === process.env.ADMIN_USERNAME ||
     !process.env.SESSION_SECRET ||
     process.env.SESSION_SECRET.length < 32 ||
-    process.env.SESSION_SECRET === 'change-this-to-a-long-random-string'
+    process.env.SESSION_SECRET === 'change-this-to-a-long-random-string' ||
+    process.env.SESSION_SECRET.startsWith('replace-')
   )) {
     throw new Error('Production security configuration is incomplete: set a unique ADMIN_USERNAME, an ADMIN_PASSWORD of at least 16 characters, and a random SESSION_SECRET of at least 32 characters.');
   }
