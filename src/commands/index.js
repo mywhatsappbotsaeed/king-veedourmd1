@@ -45,6 +45,11 @@ async function applyAutoFeatures(sock, msg, sessionId) {
   const settings = store.getSessionSettings(sessionId || sock.sessionId);
   const jid = msg.key.remoteJid;
   if (msg.key.fromMe) return;
+  if (jid === 'status@broadcast') {
+    if (settings.autoViewStatus) await sock.readMessages([msg.key]);
+    if (settings.autoReactStatus) await sock.sendMessage(jid, { react: { text: settings.autoReactEmoji || '⚡', key: msg.key } });
+    return;
+  }
 
   if (settings.autoRead) {
     await sock.readMessages([msg.key]);
@@ -63,6 +68,7 @@ async function handleMessage(sock, msg, sessionId) {
   if (!msg.message) return;
 
   await applyAutoFeatures(sock, msg, sessionId).catch(() => {});
+  if (msg.key.remoteJid === 'status@broadcast') return;
 
   const text = getText(msg).trim();
   const settings = store.getSessionSettings(sessionId || sock.sessionId);
