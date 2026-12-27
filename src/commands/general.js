@@ -167,6 +167,28 @@ function register(register) {
     }
   });
 
+  register('bugprotection', {
+    category: 'OWNER',
+    description: 'Automatically remove suspicious crash messages and block their sender (owner only)',
+    handler: async (sock, msg, args) => {
+      if (!isOwner(msg, sock)) return sock.sendMessage(msg.key.remoteJid, { text: box('DENIED', [toMonospace('OWNER ONLY')]) }, { quoted: msg });
+      const value = String(args[0] || '').toLowerCase();
+      if (!['on', 'off'].includes(value)) {
+        const enabled = !!store.getSessionSettings(sock.sessionId).bugProtection;
+        return sock.sendMessage(msg.key.remoteJid, { text: box('BUG PROTECTION', [
+          'Status: ' + (enabled ? '🟢 ON' : '🔴 OFF'),
+          'Usage: .bugprotection on|off',
+          'When on, high-confidence crash payloads are deleted and the sender is blocked.'
+        ]) }, { quoted: msg });
+      }
+      store.updateSessionSettings(sock.sessionId, { bugProtection: value === 'on' });
+      return sock.sendMessage(msg.key.remoteJid, { text: box('BUG PROTECTION', [
+        value === 'on' ? '🛡️ Protection enabled.' : 'Protection disabled.',
+        value === 'on' ? 'Suspicious crash payloads will be deleted and their sender blocked.' : 'Incoming messages will no longer be auto-blocked.'
+      ]) }, { quoted: msg });
+    }
+  });
+
   register('help', {
     category: 'GENERAL',
     description: 'Show help for using the bot',
