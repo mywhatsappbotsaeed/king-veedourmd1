@@ -1,10 +1,15 @@
+const fs = require('fs');
+const path = require('path');
+const { execFile } = require('child_process');
 const play = require('play-dl');
 const ffmpegPath = require('ffmpeg-static');
 const ffmpeg = require('fluent-ffmpeg');
-const { PassThrough } = require('stream');
 const { toMonospace, box } = require('../font');
 
 ffmpeg.setFfmpegPath(ffmpegPath);
+
+const YT_DLP_BIN = path.join('/tmp', 'yt-dlp');
+const YT_COOKIES_FILE = path.join('/tmp', 'yt-cookies.txt');
 
 function buildUrl(parts) {
   return parts.join('');
@@ -19,6 +24,13 @@ function formatViews(views) {
   return String(n);
 }
 
+function formatSeconds(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${String(r).padStart(2, '0')}`;
+}
+
 function sanitizeFileName(name) {
   return String(name || 'track')
     .replace(/[\\/:*?"<>|]/g, '')
@@ -27,145 +39,114 @@ function sanitizeFileName(name) {
     .slice(0, 80) || 'track';
 }
 
-function formatSeconds(sec) {
-  const s = Math.max(0, Math.floor(Number(sec) || 0));
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${m}:${String(r).padStart(2, '0')}`;
-}
-
-async function fetchJson(url, options = {}, timeoutMs = 20000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      ...options,
-      signal: controller.signal,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        'Accept': 'application/json',
-        ...(options.headers || {})
-      }
-    });
-    const raw = await res.text();
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    if (raw.trim().startsWith('<')) throw new Error('HTML page');
-    return JSON.parse(raw);
-  } finally {
-    clearTimeout(timer);
+async function ensureYtDlp() {
+  if (fs.existsSync(YT_DLP_BIN) && fs.statSync(YT_DLP_BIN).size > 1_000_000) {
+    return YT_DLP_BIN;
   }
+  const releaseUrl = buildUrl([
+    'https', '://', 'github.com', '/yt-dlp/yt-dlp/releases/latest/download/yt-dlp'
+  ]);
+  const res = await fetch(releaseUrl, {
+    redirect: 'follow',
+    headers: { 'User-Agent': 'Mozilla/5.0' }
+  });
+  if (!res.ok) throw new Error(`Could not fetch yt-dlp (${res.status})`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  fs.writeFileSync(YT_DLP_BIN, buf, { mode: 0o755 });
+  fs.chmodSync(YT_DLP_BIN, 0o755);
+  return YT_DLP_BIN;
 }
 
-async function fetchAudioBuffer(downloadUrl, timeoutMs = 45000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(downloadUrl, {
-      signal: controller.signal,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+function runYtDlp(bin, args, timeoutMs = 60000) {
+  return new Promise((resolve, reject) => {
+    execFile(bin, args, { timeout: timeoutMs, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (err) {
+        const msg = String(stderr || err.message || 'yt-dlp error').split('\n').filter(Boolean).slice(-2).join(' ');
+        return reject(new Error(msg.slice(0, 180)));
       }
+      resolve(stdout);
     });
-    if (!res.ok) throw new Error(`DL ${res.status}`);
-    const arrayBuf = await res.arrayBuffer();
-    const buf = Buffer.from(arrayBuf);
-    if (buf.length < 4096) throw new Error('Empty audio');
-    return buf;
-  } finally {
-    clearTimeout(timer);
-  }
+  });
 }
 
-async function downloadViaBotApis(videoUrl) {
-  const q = encodeURIComponent(videoUrl);
-  const providers = [
-    ['gifted', async () => {
-      const endpoint = buildUrl(['https', '://', 'api.', 'giftedtech.web.id', '/api/download/ytmp3?apikey=gifted&url=', q]);
-      const data = await fetchJson(endpoint);
-      const link = data?.result?.download_url || data?.result?.url || data?.url;
-      if (!link) throw new Error('no link');
-      return fetchAudioBuffer(link);
-    }],
-    ['gifted-dl', async () => {
-      const endpoint = buildUrl(['https', '://', 'api.', 'giftedtech.web.id', '/api/download/dlmp3?apikey=gifted&url=', q]);
-      const data = await fetchJson(endpoint);
-      const link = data?.result?.download_url || data?.result?.url || data?.url;
-      if (!link) throw new Error('no link');
-      return fetchAudioBuffer(link);
-    }],
-    ['davidcyril', async () => {
-      const endpoint = buildUrl(['https', '://', 'apis.', 'davidcyriltech.my.id', '/download/ytmp3?url=', q]);
-      const data = await fetchJson(endpoint);
-      const link = data?.result?.download_url || data?.result?.url || data?.url;
-      if (!link) throw new Error('no link');
-      return fetchAudioBuffer(link);
-    }],
-    ['siputzx', async () => {
-      const endpoint = buildUrl(['https', '://', 'api.', 'siputzx.my.id', '/api/d/ytmp3?url=', q]);
-      const data = await fetchJson(endpoint);
-      const link = data?.data?.dl || data?.data?.url || data?.result?.downloadUrl || data?.url;
-      if (!link) throw new Error('no link');
-      return fetchAudioBuffer(link);
-    }],
-    ['vreden', async () => {
-      const endpoint = buildUrl(['https', '://', 'api.', 'vreden.my.id', '/api/ytmp3?url=', q]);
-      const data = await fetchJson(endpoint);
-      const link = data?.result?.download?.url || data?.result?.url || data?.url;
-      if (!link) throw new Error('no link');
-      return fetchAudioBuffer(link);
-    }],
-    ['agatz', async () => {
-      const endpoint = buildUrl(['https', '://', 'api.', 'agatz.xyz', '/api/ytmp3?url=', q]);
-      const data = await fetchJson(endpoint);
-      const link = data?.data?.downloadUrl || data?.data?.url || data?.url;
-      if (!link) throw new Error('no link');
-      return fetchAudioBuffer(link);
-    }]
+// Strategy 1: Official standalone yt-dlp binary + ffmpeg-static (Full YouTube Audio)
+async function downloadViaYtDlp(videoUrl) {
+  const bin = await ensureYtDlp();
+  const outTemplate = path.join('/tmp', `kv_audio_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.%(ext)s`);
+  const expectedMp3 = outTemplate.replace('%(ext)s', 'mp3');
+
+  const args = [
+    '--no-playlist',
+    '--no-warnings',
+    '--extract-audio',
+    '--audio-format', 'mp3',
+    '--audio-quality', '128K',
+    '--ffmpeg-location', ffmpegPath,
+    '--extractor-args', 'youtube:player_client=tv_embedded,web_safari,mweb',
+    '-o', outTemplate,
+    videoUrl
   ];
 
-  const errs = [];
-  for (const [name, fn] of providers) {
-    try {
-      return await fn();
-    } catch (e) {
-      errs.push(`${name}:${e.message}`);
-    }
+  if (process.env.YT_COOKIES && process.env.YT_COOKIES.trim()) {
+    fs.writeFileSync(YT_COOKIES_FILE, process.env.YT_COOKIES.trim());
+    args.unshift(YT_COOKIES_FILE);
+    args.unshift('--cookies');
   }
-  throw new Error(errs.join(', '));
+
+  try {
+    await runYtDlp(bin, args);
+    if (!fs.existsSync(expectedMp3)) throw new Error('MP3 output missing');
+    const buffer = fs.readFileSync(expectedMp3);
+    if (buffer.length < 4096) throw new Error('Empty MP3 file');
+    return buffer;
+  } finally {
+    try {
+      if (fs.existsSync(expectedMp3)) fs.unlinkSync(expectedMp3);
+    } catch (_) {}
+  }
 }
 
-async function downloadViaSoundCloud(query) {
-  const clientID = await play.getFreeClientID();
-  await play.setToken({ soundcloud: { client_id: clientID } });
+// Strategy 2: Official Audius Open Music API (Full Songs, Keyless, No IP Block)
+async function downloadViaAudius(query) {
+  const searchUrl = new URL(buildUrl(['https', '://', 'api.audius.co', '/v1/tracks/search']));
+  searchUrl.searchParams.set('query', query);
+  searchUrl.searchParams.set('app_name', 'KingVeedourMD');
 
-  const tracks = await play.search(query, { limit: 3, source: { soundcloud: 'tracks' } });
-  const track = Array.isArray(tracks) ? tracks.find((t) => t && t.url) : null;
-  if (!track) throw new Error('No SoundCloud match');
-
-  const streamInfo = await play.stream(track.url);
-  const buffer = await new Promise((resolve, reject) => {
-    const chunks = [];
-    const out = new PassThrough();
-    out.on('data', (c) => chunks.push(c));
-    out.on('end', () => resolve(Buffer.concat(chunks)));
-    out.on('error', reject);
-
-    ffmpeg(streamInfo.stream)
-      .audioBitrate(128)
-      .format('mp3')
-      .on('error', (e) => reject(new Error(`FFmpeg: ${e.message}`)))
-      .pipe(out, { end: true });
+  const res = await fetch(searchUrl.toString(), {
+    headers: { 'Accept': 'application/json', 'User-Agent': 'KingVeedourMD/5.0' }
   });
+  if (!res.ok) throw new Error(`Audius HTTP ${res.status}`);
+  const json = await res.json();
+  const tracks = Array.isArray(json?.data) ? json.data : [];
+  const track = tracks.find((t) => t && t.id && t.is_streamable !== false);
+  if (!track) throw new Error('No streamable track on Audius');
+
+  const streamUrl = new URL(buildUrl(['https', '://', 'api.audius.co', `/v1/tracks/${encodeURIComponent(track.id)}/stream`]));
+  streamUrl.searchParams.set('app_name', 'KingVeedourMD');
+
+  const audioRes = await fetch(streamUrl.toString(), {
+    redirect: 'follow',
+    headers: { 'User-Agent': 'KingVeedourMD/5.0' }
+  });
+  if (!audioRes.ok) throw new Error(`Audius stream ${audioRes.status}`);
+  const buffer = Buffer.from(await audioRes.arrayBuffer());
+  if (buffer.length < 4096) throw new Error('Empty Audius audio');
+
+  const art = track.artwork || {};
+  const thumbnail = art['1000x1000'] || art['480x480'] || art['150x150'] || null;
+  const permalink = track.permalink
+    ? buildUrl(['https', '://', 'audius.co', track.permalink])
+    : buildUrl(['https', '://', 'audius.co']);
 
   return {
     buffer,
-    title: track.name || query,
-    artist: track.user?.name || 'Unknown Artist',
-    durationRaw: formatSeconds(track.durationInSec),
-    views: 'SoundCloud',
-    uploadedAt: 'N/A',
-    thumbnail: track.thumbnail || null,
-    url: track.url
+    title: track.title || query,
+    artist: track.user?.name || track.user?.handle || 'Unknown Artist',
+    durationRaw: formatSeconds(track.duration),
+    views: formatViews(track.play_count),
+    uploadedAt: track.release_date ? String(track.release_date).slice(0, 10) : 'N/A',
+    thumbnail,
+    url: permalink
   };
 }
 
@@ -176,9 +157,10 @@ async function searchAndDownload(query) {
     if (Array.isArray(results) && results[0]?.url) ytInfo = results[0];
   } catch (_) {}
 
+  let ytErrMsg = 'No YouTube search result';
   if (ytInfo) {
     try {
-      const buffer = await downloadViaBotApis(ytInfo.url);
+      const buffer = await downloadViaYtDlp(ytInfo.url);
       const thumbs = Array.isArray(ytInfo.thumbnails) ? ytInfo.thumbnails : [];
       const thumbnail = thumbs.length ? thumbs[thumbs.length - 1]?.url : null;
       return {
@@ -191,16 +173,16 @@ async function searchAndDownload(query) {
         thumbnail,
         url: ytInfo.url
       };
-    } catch (ytApiErr) {
-      try {
-        return await downloadViaSoundCloud(query);
-      } catch (scErr) {
-        throw new Error(`YT(${ytApiErr.message}) | SC(${scErr.message})`);
-      }
+    } catch (err) {
+      ytErrMsg = err.message;
     }
   }
 
-  return await downloadViaSoundCloud(query);
+  try {
+    return await downloadViaAudius(query);
+  } catch (audiusErr) {
+    throw new Error(`YT: ${ytErrMsg} | Audius: ${audiusErr.message}`);
+  }
 }
 
 async function sendTrackWithDetails(sock, msg, query, cmdLabel) {
