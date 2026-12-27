@@ -9,7 +9,7 @@ function defaultSettings() {
     ownerNumber: process.env.OWNER_NUMBER || '', prefix: process.env.PREFIX || '.',
     version: '5.0.0', language: 'en', autoReply: false,
     autoReplyText: 'Thanks for your message, I will get back to you soon.', autoReact: false,
-    autoReactEmoji: '⚡', autoRead: false, autoTyping: false, welcomeEnabled: false,
+    autoReactEmoji: '⚡', autoRead: false, autoTyping: false, autoViewStatus: false, autoReactStatus: false, welcomeEnabled: false,
     welcomeText: 'Welcome to the group, {user}! 🎉', goodbyeEnabled: false,
     goodbyeText: '{user} has left the group.', antilink: false, botPictureUrl: '', botPicturePath: ''
   };
