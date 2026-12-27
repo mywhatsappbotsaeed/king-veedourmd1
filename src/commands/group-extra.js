@@ -1,7 +1,8 @@
 const { isOwner } = require('./general');
 const { box } = require('../font');
 const groupOnly = (jid) => typeof jid === 'string' && jid.endsWith('@g.us');
-async function admin(sock,jid,who){const m=await sock.groupMetadata(jid);const p=m.participants.find(x=>x.id===who);return !!p&&(p.admin==='admin'||p.admin==='superadmin');}
+const normalizeJid=id=>String(id||'').replace(/:\\d+(?=@)/,'');
+async function admin(sock,jid,who){const m=await sock.groupMetadata(jid),target=normalizeJid(who);const p=m.participants.find(x=>normalizeJid(x.id)===target);return !!p&&(p.admin==='admin'||p.admin==='superadmin');}
 async function botAdmin(sock,jid){return admin(sock,jid,sock.user?.id?.replace(/:\d+/,''));}
 const reply=(s,m,t,a)=>s.sendMessage(m.key.remoteJid,{text:box(t,a)},{quoted:m});
 const target=(m)=>m.message?.extendedTextMessage?.contextInfo?.mentionedJid?.[0]||m.message?.extendedTextMessage?.contextInfo?.participant;
