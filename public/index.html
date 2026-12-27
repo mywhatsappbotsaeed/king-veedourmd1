@@ -46,8 +46,15 @@
     <section id="sec-whatsapp" class="section">
       <h2>WhatsApp Connections</h2>
       <p style="color:#9fa89b; font-size:0.85rem;">Every number below is an independent connection — anyone can pair their own number from the pairing page, and the same bot runs on each one.</p>
+      <div class="session-toolbar">
+        <p id="sessionSummary" class="muted-cell">Loading WhatsApp sessions…</p>
+        <div class="session-tools">
+          <input id="sessionSearch" placeholder="Search number, session ID or status…" aria-label="Search WhatsApp sessions" />
+          <button id="refreshSessionsBtn" class="secondary" style="width:auto;">Refresh</button>
+        </div>
+      </div>
       <table>
-        <thead><tr><th>Number</th><th>Status</th><th>Paired</th><th></th></tr></thead>
+        <thead><tr><th>Number / Session</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
         <tbody id="sessionsBody"></tbody>
       </table>
       <p style="margin-top:14px;"><a href="/pair.html" target="_blank">Open pairing page (pair a new number)</a></p>
