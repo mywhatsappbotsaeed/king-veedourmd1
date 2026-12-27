@@ -190,3 +190,17 @@ test('group-specific welcome and goodbye templates override session defaults', a
     store.save();
   }
 });
+
+test('all boxed command output uses the established King Veedour font and preserves links', () => {
+  const { toMonospace, formatText, box } = require('../src/font');
+  assert.equal(formatText('Status ONLINE'), toMonospace('Status ONLINE'));
+  assert.equal(formatText('Open https://example.com now'), toMonospace('Open ') + 'https://example.com' + toMonospace(' now'));
+  const output = box('PING', ['Status ONLINE', 'Latency 25 ms']);
+  assert.ok(output.includes(toMonospace('Status ONLINE')));
+  assert.ok(output.includes(toMonospace('Latency 25 ms')));
+});
+test('command responses do not append internal COMMAND, DETAILS, or CATEGORY labels', () => {
+  const fs = require('node:fs');
+  const source = fs.readFileSync(require.resolve('../src/commands/index'), 'utf8');
+  assert.doesNotMatch(source, /🧩 COMMAND:|📖 DETAILS:|🗂️ CATEGORY:/);
+});
