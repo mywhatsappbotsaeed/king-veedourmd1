@@ -137,6 +137,11 @@ test('user bans, command roles and cooldown policies are enforced', async () => 
     assert.equal(sent.filter(x => !x.react).length, 2, 'allowed ping command should send the initial and edited response');
     assert.ok(sent.some(x => x.react?.text === '🏓'), 'ping should react with a ping emoji');
     assert.ok(sent.some(x => typeof x.text === 'string' && x.text.startsWith('╭┈〔 🏓')), 'ping response should include a matching emoji in its header');
+    const pingReply = sent.find(x => typeof x.text === 'string' && x.text.startsWith('╭┈〔 🏓'));
+    assert.match(pingReply.text, /LATENCY/);
+    assert.match(pingReply.text, /SPEED/);
+    assert.match(pingReply.text, /UPTIME/);
+    assert.match(pingReply.text, /🤖 KING VEEDOUR MD/);
 
     sent.length = 0;
     await handleMessage(sock, msg, sessionId);
