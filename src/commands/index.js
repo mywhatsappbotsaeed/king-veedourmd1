@@ -184,7 +184,26 @@ async function handleMessage(sock, msg, sessionId) {
   }
 
   try {
-    await meta.handler(sock, msg, args, argText);
+    // Add matching emojis to every command text response and media caption.
+    // Boxed messages already receive a title emoji from font.box().
+    const commandSock = new Proxy(sock, {
+      get(target, property) {
+        if (property === 'sendMessage') {
+          return async (jid, payload, options) => {
+            if (payload && typeof payload === 'object' && !payload.react) {
+              const next = { ...payload };
+              if (typeof next.text === 'string' && !next.text.startsWith('╭┈〔') && !(next.text.codePointAt(0) > 0x2600)) next.text = reaction + ' ' + next.text;
+              if (typeof next.caption === 'string' && !(next.caption.codePointAt(0) > 0x2600)) next.caption = reaction + ' ' + next.caption;
+              return target.sendMessage(jid, next, options);
+            }
+            return target.sendMessage(jid, payload, options);
+          };
+        }
+        const value = Reflect.get(target, property, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      }
+    });
+    await meta.handler(commandSock, msg, args, argText);
     await reactToCommand(sock, msg, reaction);
     if (!owner && cooldownMs > 0) commandCooldowns.set(cooldownKey, Date.now() + cooldownMs);
     if (!owner && Number(profile.dailyLimit) > 0) {
