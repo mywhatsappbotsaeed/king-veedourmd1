@@ -7,7 +7,7 @@ function defaultSettings() {
   return {
     botName: process.env.BOT_NAME || 'King Veedour MD', ownerName: process.env.OWNER_NAME || 'King Veedour',
     ownerNumber: process.env.OWNER_NUMBER || '', prefix: process.env.PREFIX || '.',
-    version: '5.0.0', language: 'en', autoReply: false,
+    version: '5.0.0', language: 'en', mode: 'private', maintenance: false, autoReply: false,
     autoReplyText: 'Thanks for your message, I will get back to you soon.', autoReact: false,
     autoReactEmoji: '⚡', autoRead: false, autoTyping: false, autoViewStatus: false, autoReactStatus: false, welcomeEnabled: false,
     welcomeText: 'Welcome to the group, {user}! 🎉', goodbyeEnabled: false,
@@ -17,7 +17,7 @@ function defaultSettings() {
 function defaultState() {
   return {
     settings: { ...defaultSettings(), maxSessions: Math.max(1, Math.min(Number(process.env.MAX_SESSIONS) || 50, 500)) },
-    sessionSettings: {}, commands: {}, groups: {}, sessions: {}, logs: [],
+    sessionSettings: {}, commands: {}, groups: {}, sessions: {}, scheduledJobs: [], logs: [],
     stats: { startedAt: Date.now(), commandsExecuted: 0, commandStats: {}, userStats: {} }
   };
 }
@@ -32,6 +32,7 @@ function load() {
       state.stats.commandStats = state.stats.commandStats || {};
       state.stats.userStats = state.stats.userStats || {};
       state.sessionSettings = parsed.sessionSettings || {};
+      state.scheduledJobs = Array.isArray(parsed.scheduledJobs) ? parsed.scheduledJobs : [];
       // Migrate old global automation values into each existing session once.
       for (const id of Object.keys(state.sessions || {})) {
         if (!state.sessionSettings[id]) state.sessionSettings[id] = { ...defaultSettings(), ...Object.fromEntries(Object.keys(defaultSettings()).filter(k => parsed.settings && parsed.settings[k] !== undefined).map(k => [k, parsed.settings[k]])) };
@@ -42,8 +43,8 @@ function load() {
 }
 function save() { try { fs.mkdirSync(path.dirname(DB_FILE), { recursive: true }); fs.writeFileSync(DB_FILE, JSON.stringify(state, null, 2)); } catch (err) { console.error('Failed to save store:', err.message); } }
 function getState() { return state; }
-function updateSettings(patch) { state.settings = { ...state.settings, ...patch }; for (const id of Object.keys(state.sessions || {})) { state.sessionSettings[id] = { ...(state.sessionSettings[id] || defaultSettings()) }; for (const key of ['botName', 'ownerName', 'ownerNumber']) if (Object.prototype.hasOwnProperty.call(patch, key)) state.sessionSettings[id][key] = patch[key]; } save(); return state.settings; }
-function sessionDefaults() { return { ...defaultSettings(), botName: state.settings.botName, ownerName: state.settings.ownerName, ownerNumber: state.settings.ownerNumber }; }
+function updateSettings(patch) { state.settings = { ...state.settings, ...patch }; for (const id of Object.keys(state.sessions || {})) { state.sessionSettings[id] = { ...(state.sessionSettings[id] || defaultSettings()) }; for (const key of ['botName', 'ownerName', 'ownerNumber', 'prefix']) if (Object.prototype.hasOwnProperty.call(patch, key)) state.sessionSettings[id][key] = patch[key]; } save(); return state.settings; }
+function sessionDefaults() { return { ...defaultSettings(), botName: state.settings.botName, ownerName: state.settings.ownerName, ownerNumber: state.settings.ownerNumber, prefix: state.settings.prefix }; }
 function getSessionSettings(id) {
   if (!state.sessionSettings[id]) { state.sessionSettings[id] = sessionDefaults(); save(); }
   return { ...sessionDefaults(), ...state.sessionSettings[id], botName: state.sessionSettings[id].botName || state.settings.botName, ownerName: state.sessionSettings[id].ownerName || state.settings.ownerName, ownerNumber: state.sessionSettings[id].ownerNumber || state.settings.ownerNumber };
@@ -58,8 +59,11 @@ function setCommandEnabled(name, enabled) { state.commands[name] = { ...(state.c
 function isCommandEnabled(name) { const c = state.commands[name]; return !c || c.enabled !== false; }
 function addSession(id, meta) { state.sessions[id] = meta; state.sessionSettings[id] = sessionDefaults(); save(); }
 function updateSession(id, patch) { state.sessions[id] = { ...(state.sessions[id] || {}), ...patch }; save(); }
-function removeSession(id) { delete state.sessions[id]; delete state.sessionSettings[id]; save(); }
+function removeSession(id) { delete state.sessions[id]; delete state.sessionSettings[id]; removeScheduledJobsForSession(id); save(); }
 function listSessions() { return Object.values(state.sessions); }
+function addScheduledJob(job) { state.scheduledJobs = Array.isArray(state.scheduledJobs) ? state.scheduledJobs : []; state.scheduledJobs.push(job); save(); return job; }
+function removeScheduledJob(id) { state.scheduledJobs = (state.scheduledJobs || []).filter(job => job.id !== id); save(); }
+function removeScheduledJobsForSession(sessionId) { state.scheduledJobs = (state.scheduledJobs || []).filter(job => job.sessionId !== sessionId); save(); }
 function backup() { return JSON.stringify(state, null, 2); }
-function restore(json) { const parsed = JSON.parse(json); state = { ...defaultState(), ...parsed }; state.stats = { ...defaultState().stats, ...(parsed.stats || {}) }; state.stats.commandStats = state.stats.commandStats || {}; state.stats.userStats = state.stats.userStats || {}; state.sessionSettings = parsed.sessionSettings || {}; save(); }
-module.exports = { load, save, getState, updateSettings, getSessionSettings, updateSessionSettings, log, incCommandCount, setCommandEnabled, isCommandEnabled, addSession, updateSession, removeSession, listSessions, backup, restore };
+function restore(json) { const parsed = JSON.parse(json); state = { ...defaultState(), ...parsed }; state.stats = { ...defaultState().stats, ...(parsed.stats || {}) }; state.stats.commandStats = state.stats.commandStats || {}; state.stats.userStats = state.stats.userStats || {}; state.sessionSettings = parsed.sessionSettings || {}; state.scheduledJobs = Array.isArray(parsed.scheduledJobs) ? parsed.scheduledJobs : []; save(); }
+module.exports = { load, save, getState, updateSettings, getSessionSettings, updateSessionSettings, log, incCommandCount, setCommandEnabled, isCommandEnabled, addSession, updateSession, removeSession, listSessions, addScheduledJob, removeScheduledJob, removeScheduledJobsForSession, backup, restore };

@@ -3,6 +3,7 @@ const session = require('express-session');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
+const crypto = require('crypto');
 
 const store = require('./store');
 const wa = require('./whatsapp');
@@ -22,8 +23,80 @@ const ALLOWED_IMAGE_TYPES = {
 // Lightweight per-IP throttling for the public pairing endpoints. For multi-instance
 // deployments, enforce an additional edge/WAF limit in front of this process.
 const publicLimits = new Map();
+const SESSION_DIR = path.join(path.dirname(process.env.DB_FILE || path.join(__dirname, '..', 'data', 'store.json')), 'web-sessions');
+const DEV_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
+
+class FileSessionStore extends session.Store {
+  constructor(directory) {
+    super();
+    this.directory = directory;
+    fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+    this.cleanupTimer = setInterval(() => this.cleanup().catch(() => {}), 60 * 60 * 1000);
+    this.cleanupTimer.unref?.();
+  }
+
+  fileFor(sid) {
+    const safeName = crypto.createHash('sha256').update(String(sid)).digest('hex');
+    return path.join(this.directory, safeName + '.json');
+  }
+
+  get(sid, callback) {
+    fs.promises.readFile(this.fileFor(sid), 'utf8').then(async raw => {
+      const record = JSON.parse(raw);
+      if (!record.expiresAt || record.expiresAt <= Date.now()) {
+        await fs.promises.unlink(this.fileFor(sid)).catch(() => {});
+        return callback(null, null);
+      }
+      callback(null, record.session);
+    }).catch(err => callback(err.code === 'ENOENT' ? null : err, null));
+  }
+
+  set(sid, sess, callback = () => {}) {
+    const expiresAt = sess.cookie?.expires
+      ? new Date(sess.cookie.expires).getTime()
+      : Date.now() + (Number(sess.cookie?.originalMaxAge) || 12 * 60 * 60 * 1000);
+    const target = this.fileFor(sid);
+    const temporary = target + '.' + process.pid + '.' + crypto.randomBytes(6).toString('hex') + '.tmp';
+    fs.promises.writeFile(temporary, JSON.stringify({ expiresAt, session: sess }), { mode: 0o600 })
+      .then(() => fs.promises.rename(temporary, target))
+      .then(() => callback(null))
+      .catch(async err => {
+        await fs.promises.unlink(temporary).catch(() => {});
+        callback(err);
+      });
+  }
+
+  destroy(sid, callback = () => {}) {
+    fs.promises.unlink(this.fileFor(sid))
+      .then(() => callback(null))
+      .catch(err => callback(err.code === 'ENOENT' ? null : err));
+  }
+
+  touch(sid, sess, callback) {
+    this.set(sid, sess, callback);
+  }
+
+  async cleanup() {
+    const names = await fs.promises.readdir(this.directory).catch(() => []);
+    await Promise.all(names.filter(name => name.endsWith('.json')).map(async name => {
+      const file = path.join(this.directory, name);
+      try {
+        const record = JSON.parse(await fs.promises.readFile(file, 'utf8'));
+        if (!record.expiresAt || record.expiresAt <= Date.now()) await fs.promises.unlink(file);
+      } catch (_) {
+        await fs.promises.unlink(file).catch(() => {});
+      }
+    }));
+  }
+}
 function consumePublicLimit(key, limit, windowMs) {
   const now = Date.now();
+  if (publicLimits.size > 5000) {
+    for (const [storedKey, value] of publicLimits) {
+      if (value.resetAt <= now) publicLimits.delete(storedKey);
+    }
+    while (publicLimits.size > 10000) publicLimits.delete(publicLimits.keys().next().value);
+  }
   const entry = publicLimits.get(key);
   if (!entry || now >= entry.resetAt) {
     publicLimits.set(key, { count: 1, resetAt: now + windowMs });
@@ -39,13 +112,40 @@ function validSessionId(id) {
 }
 
 function createServer() {
+  const production = process.env.NODE_ENV === 'production';
+  if (production && (
+    !process.env.ADMIN_USERNAME ||
+    process.env.ADMIN_USERNAME.toLowerCase() === 'admin' ||
+    process.env.ADMIN_USERNAME === 'choose-a-unique-username' ||
+    !process.env.ADMIN_PASSWORD ||
+    process.env.ADMIN_PASSWORD.length < 16 ||
+    process.env.ADMIN_PASSWORD === 'change-this-password' ||
+    process.env.ADMIN_PASSWORD.startsWith('replace-') ||
+    process.env.ADMIN_PASSWORD === process.env.ADMIN_USERNAME ||
+    !process.env.SESSION_SECRET ||
+    process.env.SESSION_SECRET.length < 32 ||
+    process.env.SESSION_SECRET === 'change-this-to-a-long-random-string' ||
+    process.env.SESSION_SECRET.startsWith('replace-')
+  )) {
+    throw new Error('Production security configuration is incomplete: set a unique ADMIN_USERNAME, an ADMIN_PASSWORD of at least 16 characters, and a random SESSION_SECRET of at least 32 characters.');
+  }
+
   const app = express();
-  app.use(express.json({ limit: '12mb' })); // raised limit: menu picture arrives as base64 JSON
+  app.set('trust proxy', process.env.TRUST_PROXY === 'false' ? false : 1);
+  app.use(express.json({ limit: '12mb' }));
   app.use(session({
-    secret: process.env.SESSION_SECRET || 'insecure-dev-secret-change-me',
+    name: 'kingveedour.sid',
+    secret: process.env.SESSION_SECRET || DEV_SESSION_SECRET,
+    store: new FileSessionStore(SESSION_DIR),
     resave: false,
     saveUninitialized: false,
-    cookie: { maxAge: 1000 * 60 * 60 * 12 }
+    rolling: true,
+    cookie: {
+      maxAge: 1000 * 60 * 60 * 12,
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: production
+    }
   }));
   app.use(express.static(path.join(__dirname, '..', 'public')));
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -58,13 +158,37 @@ function createServer() {
 
   // ---------- Auth ----------
   app.post('/api/login', (req, res) => {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const limitKey = 'login:' + ip;
+    if (!consumePublicLimit(limitKey, 8, 15 * 60 * 1000)) {
+      return res.status(429).json({ error: 'Too many login attempts. Wait 15 minutes and try again.' });
+    }
+
     const { username, password } = req.body || {};
-    const okUser = username === (process.env.ADMIN_USERNAME || 'admin');
-    const okPass = password === (process.env.ADMIN_PASSWORD || 'admin');
-    if (!okUser || !okPass) return res.status(401).json({ error: 'Invalid credentials' });
-    req.session.authed = true;
-    store.log('auth', 'Owner logged into dashboard');
-    res.json({ ok: true });
+    const configuredUser = process.env.ADMIN_USERNAME;
+    const configuredPassword = process.env.ADMIN_PASSWORD;
+    if (!configuredUser || !configuredPassword) {
+      return res.status(503).json({ error: 'Dashboard login is not configured. Set ADMIN_USERNAME and ADMIN_PASSWORD.' });
+    }
+    const safeEqual = (left, right) => {
+      const a = Buffer.from(String(left ?? ''));
+      const b = Buffer.from(String(right ?? ''));
+      return a.length === b.length && crypto.timingSafeEqual(a, b);
+    };
+    if (!safeEqual(username, configuredUser) || !safeEqual(password, configuredPassword)) {
+      return res.status(401).json({ error: 'Invalid username or password.' });
+    }
+
+    publicLimits.delete(limitKey);
+    req.session.regenerate(err => {
+      if (err) return res.status(500).json({ error: 'Could not create a secure dashboard session.' });
+      req.session.authed = true;
+      req.session.save(saveErr => {
+        if (saveErr) return res.status(500).json({ error: 'Could not save dashboard session.' });
+        store.log('auth', 'Owner logged into dashboard');
+        res.json({ ok: true });
+      });
+    });
   });
 
   app.post('/api/logout-session', (req, res) => {
@@ -107,7 +231,7 @@ function createServer() {
   app.post('/api/sessions/:id/pair', async (req, res) => {
     const { id } = req.params;
     const number = String(req.body?.number || '').replace(/[^0-9]/g, '');
-    if (!validSessionId(id)) return res.status(400).json({ error: 'Invalid session.' });
+    if (!validSessionId(id) || !store.getState().sessions[id]) return res.status(404).json({ error: 'WhatsApp session not found.' });
     if (number.length < 8 || number.length > 15) return res.status(400).json({ error: 'Enter a valid international phone number.' });
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
     if (!consumePublicLimit(`pair:${ip}`, 6, 15 * 60 * 1000)) {
@@ -117,12 +241,13 @@ function createServer() {
       const code = await wa.requestPairingCode(id, number);
       res.json({ code });
     } catch (err) {
+      wa.removeSession(id);
       res.status(400).json({ error: err.message });
     }
   });
 
   app.get('/api/sessions/:id/status', (req, res) => {
-    if (!validSessionId(req.params.id)) return res.status(400).json({ error: 'Invalid session.' });
+    if (!validSessionId(req.params.id) || !store.getState().sessions[req.params.id]) return res.status(404).json({ error: 'WhatsApp session not found.' });
     res.json(wa.getStatus(req.params.id));
   });
 
@@ -224,7 +349,7 @@ function createServer() {
     const stringFields = {
       prefix: 3, autoReplyText: 500, welcomeText: 500, goodbyeText: 500, autoReactEmoji: 16
     };
-    const booleanFields = ['autoReply', 'autoReact', 'autoRead', 'autoTyping', 'autoViewStatus', 'autoReactStatus', 'welcomeEnabled', 'goodbyeEnabled', 'antilink'];
+    const booleanFields = ['autoReply', 'autoReact', 'autoRead', 'autoTyping', 'autoViewStatus', 'autoReactStatus', 'welcomeEnabled', 'goodbyeEnabled', 'antilink', 'maintenance'];
     const patch = {};
     for (const [key, max] of Object.entries(stringFields)) {
       if (typeof input[key] === 'string') patch[key] = input[key].trim().slice(0, max);
@@ -232,6 +357,7 @@ function createServer() {
     for (const key of booleanFields) {
       if (typeof input[key] === 'boolean') patch[key] = input[key];
     }
+    if (input.mode === 'public' || input.mode === 'private') patch.mode = input.mode;
     if (patch.prefix !== undefined && !patch.prefix) {
       return res.status(400).json({ error: 'Prefix cannot be empty.' });
     }
@@ -330,4 +456,4 @@ function createServer() {
   return app;
 }
 
-module.exports = { createServer };
+module.exports = { createServer, FileSessionStore };

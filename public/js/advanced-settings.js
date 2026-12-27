@@ -39,7 +39,8 @@
     const identity = '<div class="settings-fields">' +
       field('botName','Bot display name',globalSettings.botName,{global:true,max:40}) +
       field('ownerName','Owner name',globalSettings.ownerName,{global:true,max:40}) +
-      field('ownerNumber','Owner WhatsApp number',globalSettings.ownerNumber,{global:true,max:20,placeholder:'2348012345678'}) + '</div><div class="settings-actions"><button type="button" id="saveGlobalSettingsBtn">💾 Save global settings</button><span id="globalSettingsMsg" class="success-text" role="status"></span></div>';
+      field('ownerNumber','Owner WhatsApp number',globalSettings.ownerNumber,{global:true,max:20,placeholder:'2348012345678'}) +
+      field('prefix','Default command prefix',globalSettings.prefix || '.',{global:true,max:3,placeholder:'.'}) + '</div><div class="settings-actions"><button type="button" id="saveGlobalSettingsBtn">💾 Save global settings</button><span id="globalSettingsMsg" class="success-text" role="status"></span></div>';
     const capacity = '<div class="settings-fields">' + field('maxSessions','Maximum paired numbers (1–500)',globalSettings.maxSessions ?? 50,{global:true,type:'number',min:1,maxValue:500}) + '</div><p class="settings-note" style="padding:0 18px 14px">This is the maximum number of independent WhatsApp sessions the public pairing page can create.</p>';
     const sessionSelect = '<div class="settings-fields"><label class="wide">Choose WhatsApp connection<select id="settingsSessionSelect">' +
       (sessions.length ? sessions.map((s) => '<option value="' + esc(s.id) + '" ' + (s.id === activeSessionId ? 'selected' : '') + '>' + esc(s.phoneNumber || s.label || s.id) + ' · ' + esc(s.state || 'UNKNOWN') + '</option>').join('') : '<option value="">No WhatsApp sessions paired</option>') +
@@ -74,7 +75,9 @@
     }
     const s = await res.json();
     const command = '<div class="settings-subgroup"><h4>⌨️ Command controls</h4><div class="settings-fields">' +
-      field('prefix','Command prefix',s.prefix || '.',{max:3,placeholder:'.'}) + '</div></div>';
+      field('prefix','Command prefix',s.prefix || '.',{max:3,placeholder:'.'}) +
+      '<label>Command access mode<select data-session="mode"><option value="private" ' + ((s.mode || 'private') === 'private' ? 'selected' : '') + '>Private (owner only)</option><option value="public" ' + (s.mode === 'public' ? 'selected' : '') + '>Public (all users)</option></select></label>' +
+      toggle('maintenance','Maintenance mode (owner commands only)',!!s.maintenance) + '</div></div>';
     const automation = '<div class="settings-subgroup"><h4>🤖 Message automation</h4><div class="settings-fields">' +
       toggle('autoReply','Automatic private-chat reply',!!s.autoReply) +
       toggle('autoRead','Automatically read incoming messages',!!s.autoRead) +

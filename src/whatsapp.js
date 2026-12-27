@@ -34,7 +34,10 @@ function getRuntime(sessionId) {
       state: 'DISCONNECTED',
       lastError: null,
       lastConnectedAt: null,
-      pendingPairingNumber: null
+      pendingPairingNumber: null,
+      authState: null,
+      reconnectTimer: null,
+      stopping: false
     });
   }
   return runtime.get(sessionId);
@@ -47,10 +50,16 @@ function createSession(label) {
 }
 
 async function startSession(sessionId) {
+  if (!store.getState().sessions[sessionId]) throw new Error('Unknown WhatsApp session');
   const rt = getRuntime(sessionId);
+  if (rt.sock && ['CONNECTING', 'CONNECTED', 'PAIRING_REQUIRED'].includes(rt.state)) return rt.sock;
+  rt.stopping = false;
+  if (rt.reconnectTimer) clearTimeout(rt.reconnectTimer);
+  rt.reconnectTimer = null;
   const dir = authDirFor(sessionId);
   fs.mkdirSync(dir, { recursive: true });
   const { state: authState, saveCreds } = await useMultiFileAuthState(dir);
+  rt.authState = authState;
   const { version } = await fetchLatestBaileysVersion();
 
   rt.state = 'CONNECTING';
@@ -71,6 +80,8 @@ async function startSession(sessionId) {
   sock.ev.on('connection.update', (update) => {
     const { connection, lastDisconnect } = update;
 
+    if (rt.sock !== sock || rt.stopping || !store.getState().sessions[sessionId]) return;
+
     if (connection === 'open') {
       rt.state = 'CONNECTED';
       rt.lastConnectedAt = Date.now();
@@ -84,18 +95,27 @@ async function startSession(sessionId) {
 
       if (loggedOut) {
         rt.state = 'LOGGED_OUT';
+        rt.authState = null;
         store.log('whatsapp', `Session ${sessionId} logged out. Re-pairing required.`);
         try {
           fs.rmSync(dir, { recursive: true, force: true });
         } catch (_) {}
       } else {
         rt.state = 'DISCONNECTED';
+        rt.sock = null;
         store.log('whatsapp', `Session ${sessionId} disconnected (code ${statusCode || 'unknown'}). Reconnecting...`);
-        setTimeout(() => startSession(sessionId).catch((e) => {
-          rt.lastError = e.message;
-          rt.state = 'ERROR';
-          store.log('error', `Reconnect failed for session ${sessionId}: ${e.message}`);
-        }), 3000);
+        if (!rt.stopping && !rt.reconnectTimer) {
+          rt.reconnectTimer = setTimeout(() => {
+            rt.reconnectTimer = null;
+            if (rt.stopping || !store.getState().sessions[sessionId]) return;
+            startSession(sessionId).catch((e) => {
+              rt.lastError = e.message;
+              rt.state = 'ERROR';
+              store.log('error', `Reconnect failed for session ${sessionId}: ${e.message}`);
+            });
+          }, 3000);
+          rt.reconnectTimer.unref?.();
+        }
       }
     }
   });
@@ -129,12 +149,12 @@ async function startSession(sessionId) {
  */
 async function requestPairingCode(sessionId, phoneNumber) {
   const rt = getRuntime(sessionId);
-  if (!rt.sock) throw new Error('Session not initialized yet');
-  if (rt.sock.authState?.creds?.registered) {
+  if (!store.getState().sessions[sessionId] || !rt.sock) throw new Error('Session not initialized yet');
+  if (rt.authState?.creds?.registered) {
     throw new Error('This session is already paired. Create a new session to pair a different number.');
   }
   const cleaned = phoneNumber.replace(/[^0-9]/g, '');
-  if (cleaned.length < 8) throw new Error('Enter a full international phone number, e.g. 2348012345678');
+  if (cleaned.length < 8 || cleaned.length > 15) throw new Error('Enter a full international phone number with 8–15 digits, e.g. 2348012345678');
 
   rt.state = 'PAIRING_REQUIRED';
   rt.pendingPairingNumber = cleaned;
@@ -166,11 +186,20 @@ function listSessionsWithStatus() {
   return store.listSessions().map((s) => ({ ...s, ...getStatus(s.id) }));
 }
 
+function getSocket(sessionId) {
+  const rt = runtime.get(sessionId);
+  return rt?.state === 'CONNECTED' ? rt.sock : null;
+}
+
 async function logoutSession(sessionId) {
   const rt = getRuntime(sessionId);
-  if (rt.sock) {
+  rt.stopping = true;
+  if (rt.reconnectTimer) clearTimeout(rt.reconnectTimer);
+  rt.reconnectTimer = null;
+  const sock = rt.sock;
+  if (sock) {
     try {
-      await rt.sock.logout();
+      await sock.logout();
     } catch (_) {}
   }
   try {
@@ -178,10 +207,19 @@ async function logoutSession(sessionId) {
   } catch (_) {}
   rt.state = 'DISCONNECTED';
   rt.sock = null;
+  rt.authState = null;
+  rt.pendingPairingNumber = null;
+  store.removeScheduledJobsForSession(sessionId);
   store.log('whatsapp', `Session ${sessionId} logged out and cleared.`);
 }
 
 function removeSession(sessionId) {
+  const rt = runtime.get(sessionId);
+  if (rt) {
+    rt.stopping = true;
+    if (rt.reconnectTimer) clearTimeout(rt.reconnectTimer);
+    try { rt.sock?.end?.(new Error('Session removed')); } catch (_) {}
+  }
   runtime.delete(sessionId);
   try {
     fs.rmSync(authDirFor(sessionId), { recursive: true, force: true });
@@ -193,6 +231,11 @@ function removeSession(sessionId) {
 async function restoreExistingSessions() {
   for (const s of store.listSessions()) {
     const dir = authDirFor(s.id);
+    if (!s.phoneNumber && s.createdAt && Date.now() - s.createdAt > 30 * 60 * 1000) {
+      removeSession(s.id);
+      store.log('pairing', `Expired abandoned pairing session ${s.id} was removed.`);
+      continue;
+    }
     if (fs.existsSync(dir)) {
       await startSession(s.id).catch((e) => store.log('error', `Failed to restore session ${s.id}: ${e.message}`));
     }
@@ -205,6 +248,7 @@ module.exports = {
   requestPairingCode,
   getStatus,
   listSessionsWithStatus,
+  getSocket,
   logoutSession,
   removeSession,
   restoreExistingSessions

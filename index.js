@@ -10,6 +10,7 @@ async function main() {
 
   await wa.restoreExistingSessions();
   store.log('whatsapp', `Restored ${store.listSessions().length} existing WhatsApp session(s)`);
+  require('./src/scheduler').start();
 
   const app = createServer();
   const port = process.env.PORT || 3000;

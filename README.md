@@ -25,11 +25,11 @@ This is a runnable WhatsApp bot built with Baileys, Express and a real owner das
 - `TMDB_API_KEY` enables `.movie`.
 - `SCREENSHOT_API_KEY` enables `.screenshot` for public websites only.
 - `.weather`, `.define` and `.shorten` use public services and do not require a key.
-- `.remind` and `.timer` are in-memory timers; they are lost if the bot process restarts.
+- `.remind` and `.timer` are persisted to the bot data store and are retried when the matching WhatsApp session reconnects. Pending jobs are removed when that session is logged out or removed.
 
 ### Runtime requirement
 
-Use Node.js `22.18.0` or newer, matching the current dependency requirements and CI runtime.
+Use Node.js `22.18.0` or newer, matching the Docker image and CI runtime.
 
 ### Multi-pairing — pairing code only
 This isn't locked to one WhatsApp number. The pairing page (`/pair.html`) can be used
@@ -96,12 +96,12 @@ git push -u origin main
    | `AUTH_DIR` | `/data/auth` |
    | `DB_FILE` | `/data/store.json` |
 
-5. Deploy. Railway will give you a public URL like `https://<something>.up.railway.app`.
+5. Set `ADMIN_USERNAME` to a unique value (not `admin`), `ADMIN_PASSWORD` to a unique password of at least 16 characters, and `SESSION_SECRET` to at least 32 random characters. Production startup refuses the sample placeholders and insecure defaults.\n6. Deploy. Railway will give you a public URL like `https://<something>.up.railway.app`.
    That's your real dashboard URL — bookmark it.
-6. Visit `https://<your-url>/pair.html`, enter your WhatsApp number, press
+7. Visit `https://<your-url>/pair.html`, enter your WhatsApp number, press
    **GENERATE PAIRING CODE**. WhatsApp will prompt you on your phone to link a device —
    enter the code shown on the page there.
-7. Once linked, the pairing page shows **CONNECTED** and the bot is live. Log into
+8. Once linked, the pairing page shows **CONNECTED** and the bot is live. Log into
    `https://<your-url>` with your admin credentials to manage it.
 
 ### A couple of things to be upfront about
