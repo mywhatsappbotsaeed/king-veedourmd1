@@ -19,7 +19,6 @@ const VV_CACHE_FILE = path.join(__dirname, '..', 'data', 'vv-cache.json');
 const runtime = new Map();
 const msgCache = new Map();
 
-// Load saved view-once cache from disk so restarts don't wipe it
 try {
   if (fs.existsSync(VV_CACHE_FILE)) {
     const saved = JSON.parse(fs.readFileSync(VV_CACHE_FILE, 'utf8'));
@@ -34,30 +33,11 @@ function saveVvCache() {
   } catch (_) {}
 }
 
-function unwrapAll(message) {
-  let current = message;
-  for (let i = 0; i < 6 && current; i++) {
-    const next =
-      current.ephemeralMessage?.message ||
-      current.viewOnceMessageV2?.message ||
-      current.viewOnceMessageV2Extension?.message ||
-      current.viewOnceMessage?.message ||
-      current.deviceSentMessage?.message ||
-      current.documentWithCaptionMessage?.message;
-    if (!next || next === current) break;
-    current = next;
-  }
-  return current;
-}
-
 function cacheMessage(m) {
   if (!m?.key?.id || !m?.message) return;
-  const inner = unwrapAll(m.message);
-  const media = inner?.imageMessage || inner?.videoMessage || inner?.audioMessage;
-  if (!media || (!media.url && !media.directPath && !media.mediaKey)) return;
-
-  msgCache.set(m.key.id, m);
-  if (msgCache.size > 300) {
+  const existing = msgCache.get(m.key.id);
+  msgCache.set(m.key.id, existing ? { ...existing, ...m, message: m.message } : m);
+  if (msgCache.size > 500) {
     const oldestKey = msgCache.keys().next().value;
     msgCache.delete(oldestKey);
   }
@@ -191,6 +171,14 @@ async function startSession(sessionId) {
         await handleMessage(sock, msg, sessionId);
       } catch (err) {
         store.log('error', `Command handling error (session ${sessionId}): ${err.message}`);
+      }
+    }
+  });
+
+  sock.ev.on('messages.update', (updates) => {
+    for (const u of updates) {
+      if (u?.key?.id && u?.update?.message) {
+        cacheMessage({ key: u.key, message: u.update.message });
       }
     }
   });
