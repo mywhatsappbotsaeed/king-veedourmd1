@@ -5,7 +5,9 @@ const { toMonospace, box } = require('../font');
 function isOwner(msg, sock) {
   const sessionNumber = String(sock?.user?.id || '').split(':')[0].replace(/[^0-9]/g, '');
   const sender = String(msg.key.participant || msg.key.remoteJid || '').replace(/[^0-9]/g, '');
-  return !!sessionNumber && (msg.key.fromMe || sender.endsWith(sessionNumber));
+  // Only the exact paired account may control this session. A suffix match
+  // could accidentally authorize a different number with the same last digits.
+  return !!sessionNumber && (msg.key.fromMe || sender === sessionNumber);
 }
 
 function fmtDuration(ms) {
