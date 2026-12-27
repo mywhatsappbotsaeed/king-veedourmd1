@@ -33,9 +33,10 @@
     }).join('') : '<tr><td colspan="6" class="muted-cell">No users recorded yet. Users appear after they use a bot command.</td></tr>';
     $('adminUsersBody').querySelectorAll('[data-save-user]').forEach(btn => btn.addEventListener('click', async () => {
       const id = btn.dataset.saveUser;
-      const role = $('adminUsersBody').querySelector('[data-role="' + CSS.escape(id) + '"]').value;
-      const premiumDays = Number($('adminUsersBody').querySelector('[data-premium="' + CSS.escape(id) + '"]').value);
-      const banned = $('adminUsersBody').querySelector('[data-banned="' + CSS.escape(id) + '"]').checked;
+      const rowControls = [...$('adminUsersBody').querySelectorAll('[data-role]')].find(el => el.dataset.role === id);
+      const role = rowControls.value;
+      const premiumDays = Number([...$('adminUsersBody').querySelectorAll('[data-premium]')].find(el => el.dataset.premium === id).value);
+      const banned = [...$('adminUsersBody').querySelectorAll('[data-banned]')].find(el => el.dataset.banned === id).checked;
       btn.disabled = true;
       try {
         await api('/api/admin/users/' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify({ role, premiumDays, banned }) });
