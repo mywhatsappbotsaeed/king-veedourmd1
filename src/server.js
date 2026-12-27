@@ -6,7 +6,7 @@ const fs = require('fs');
 
 const store = require('./store');
 const wa = require('./whatsapp');
-const { listCommands } = require('./commands');
+const { listCommands, registry } = require('./commands');
 
 const UPLOAD_DIR = path.join(path.dirname(process.env.DB_FILE || path.join(__dirname, '..', 'data', 'store.json')), 'uploads');
 
