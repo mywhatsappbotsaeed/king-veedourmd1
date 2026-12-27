@@ -124,7 +124,7 @@
   async function loadIntegrations() {
     const data = await api('/api/admin/integrations');
     $('aiModelInput').value = data.ai.model;
-    const cards = [{ name: 'OpenAI', configured: data.ai.configured, detail: 'AI commands · ' + data.ai.model }, ...data.integrations.map(x => ({ name: x.name, configured: x.configured, detail: x.setting }))];
+    const cards = [{ name: 'OpenAI', configured: data.ai.configured, detail: 'AI commands · ' + data.ai.model + ' · ' + data.ai.keySource }, ...data.integrations.map(x => ({ name: x.name, configured: x.configured, detail: x.setting }))];
     $('aiStatusCards').innerHTML = cards.map(x => '<div class="stat-card"><div class="label">' + esc(x.name) + '</div><div class="value">' + (x.configured ? 'Configured' : 'Not configured') + '</div><div class="muted-cell">' + esc(x.detail) + '</div></div>').join('');
   }
   async function saveAiModel() {
