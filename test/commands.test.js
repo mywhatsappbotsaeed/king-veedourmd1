@@ -138,9 +138,9 @@ test('user bans, command roles and cooldown policies are enforced', async () => 
     assert.ok(sent.some(x => x.react?.text === '🏓'), 'ping should react with a ping emoji');
     assert.ok(sent.some(x => typeof x.text === 'string' && x.text.startsWith('╭┈〔 🏓')), 'ping response should include a matching emoji in its header');
     const pingReply = sent.find(x => x.edit && typeof x.text === 'string') || sent.find(x => typeof x.text === 'string' && x.text.startsWith('╭┈〔 🏓'));
-    assert.match(pingReply.text, /\\d+\\.\\d{2} ms/);
+    assert.match(pingReply.text, /\d+\.\d{2} ms/);
     assert.match(pingReply.text, /VERY FAST|FAST|GOOD|FAIR|SLOW/);
-    assert.match(pingReply.text, /\\d+h \\d+m \\d+s/);
+    assert.match(pingReply.text, /\d+h \d+m \d+s/);
     assert.match(pingReply.text, /🤖 King Veedour MD/);
     assert.match(pingReply.text, /📖 DETAILS: Show bot response latency/);
     assert.match(pingReply.text, /🧩 COMMAND: \.ping/);
