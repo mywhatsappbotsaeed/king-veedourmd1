@@ -1,6 +1,14 @@
 const sharp = require('sharp');
 const { downloadMediaMessage } = require('@whiskeysockets/baileys');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const ffmpegPath = require('ffmpeg-static');
 const { toMonospace, box } = require('../font');
+
+const MAX_STICKER_INPUT = 15 * 1024 * 1024;
+const MAX_VIDEO_SECONDS = 6;
 
 function unwrapMessage(message) {
   let current = message;
@@ -36,20 +44,111 @@ function getQuoted(msg) {
   };
 }
 
+function runFfmpeg(args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(ffmpegPath, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    let stderr = '';
+    child.stderr.on('data', chunk => {
+      stderr = (stderr + chunk.toString()).slice(-4000);
+    });
+    child.once('error', reject);
+    child.once('close', code => {
+      if (code === 0) return resolve();
+      reject(new Error('Video conversion failed: ' + stderr.slice(-700)));
+    });
+  });
+}
+
+async function makeAnimatedSticker(buffer) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'king-sticker-'));
+  const input = path.join(dir, 'input-video');
+  const output = path.join(dir, 'sticker.webp');
+  try {
+    await fs.writeFile(input, buffer);
+    await runFfmpeg([
+      '-hide_banner', '-loglevel', 'error', '-y',
+      '-i', input,
+      '-t', String(MAX_VIDEO_SECONDS),
+      '-an',
+      '-vf', 'fps=15,scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000',
+      '-vcodec', 'libwebp',
+      '-lossless', '0',
+      '-q:v', '70',
+      '-loop', '0',
+      '-vsync', '0',
+      output
+    ]);
+    const result = await fs.readFile(output);
+    if (!result.length) throw new Error('The converted sticker is empty.');
+    return result;
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+async function makeImageSticker(buffer) {
+  return sharp(buffer, { failOn: 'none' })
+    .rotate()
+    .resize(512, 512, {
+      fit: 'contain',
+      background: { r: 0, g: 0, b: 0, alpha: 0 }
+    })
+    .webp({ quality: 90, effort: 5 })
+    .toBuffer();
+}
+
 function register(register) {
   register('sticker', {
     category: 'MEDIA',
-    description: 'Convert a replied/attached image into a sticker',
+    description: 'Create a static or animated sticker from an image or video',
     handler: async (sock, msg) => {
       const jid = msg.key.remoteJid;
-      const direct = msg.message.imageMessage ? msg : getQuoted(msg);
-      const target = direct?.message?.imageMessage ? direct : null;
-      if (!target) {
-        return sock.sendMessage(jid, { text: box('USAGE', [toMonospace('SEND OR REPLY TO AN IMAGE WITH .sticker')]) }, { quoted: msg });
+      const root = unwrapMessage(msg.message) || msg.message;
+      const direct = root?.imageMessage || root?.videoMessage ? { key: msg.key, message: root } : getQuoted(msg);
+      const media = unwrapMessage(direct?.message) || direct?.message;
+      const image = media?.imageMessage;
+      const video = media?.videoMessage;
+
+      if (!image && !video) {
+        return sock.sendMessage(jid, {
+          text: box('STICKER USAGE', [
+            '📸 Send or reply to an image with .sticker',
+            '🎬 Send or reply to a video/GIF with .sticker',
+            '⏱️ Animated stickers use the first 6 seconds of video.',
+            '📌 Supported input limit: 15 MB.'
+          ])
+        }, { quoted: msg });
       }
-      const buffer = await downloadMediaMessage(target, 'buffer', {});
-      const webp = await sharp(buffer).resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).webp().toBuffer();
-      await sock.sendMessage(jid, { sticker: webp }, { quoted: msg });
+
+      try {
+        const buffer = await downloadMediaMessage(direct, 'buffer', {}, {
+          logger: sock.logger,
+          reuploadRequest: sock.updateMediaMessage
+        });
+        if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+          throw new Error('WhatsApp returned an empty media file.');
+        }
+        if (buffer.length > MAX_STICKER_INPUT) {
+          throw new Error('This file is larger than the 15 MB sticker input limit.');
+        }
+
+        const sticker = video
+          ? await makeAnimatedSticker(buffer)
+          : await makeImageSticker(buffer);
+
+        await sock.sendMessage(jid, {
+          sticker,
+          isAnimated: Boolean(video),
+          mimetype: 'image/webp'
+        }, { quoted: msg });
+      } catch (error) {
+        const reason = /decrypt|media.?key|expired|not found|download|directPath/i.test(String(error.message))
+          ? 'Could not download that media. Try again, or send the image/video normally.'
+          : String(error.message || 'Unknown error').slice(0, 180);
+        await sock.sendMessage(jid, {
+          text: box('STICKER FAILED', ['❌ ' + reason, '💡 Try another image or a shorter video.'])
+        }, { quoted: msg });
+      }
     }
   });
 
@@ -58,8 +157,9 @@ function register(register) {
     description: 'Convert a replied sticker back into an image',
     handler: async (sock, msg) => {
       const jid = msg.key.remoteJid;
-      const direct = msg.message.stickerMessage ? msg : getQuoted(msg);
-      const target = direct?.message?.stickerMessage ? direct : null;
+      const root = unwrapMessage(msg.message) || msg.message;
+      const direct = root?.stickerMessage ? { key: msg.key, message: root } : getQuoted(msg);
+      const target = direct && unwrapMessage(direct.message)?.stickerMessage ? direct : null;
       if (!target) {
         return sock.sendMessage(jid, { text: box('USAGE', [toMonospace('REPLY TO A STICKER WITH .toimg')]) }, { quoted: msg });
       }
