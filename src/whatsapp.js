@@ -91,12 +91,12 @@ async function startSession(sessionId) {
   rt.state = 'CONNECTING';
   rt.transportReady = false;
 
+  // Use Baileys' canonical desktop browser identity for pairing-code
+  // registration. WhatsApp can reject non-canonical browser labels with 400.
   const browserPreset =
-    typeof Browsers?.android === 'function'
-      ? Browsers.android('Chrome')
-      : typeof Browsers?.androidPhone === 'function'
-      ? Browsers.androidPhone('Chrome')
-      : ['Android', 'Chrome', '131.0.0'];
+    typeof Browsers?.macOS === 'function'
+      ? Browsers.macOS('Chrome')
+      : ['Mac OS', 'Chrome', '131.0.0'];
 
   const sock = makeWASocket({
     version,
@@ -122,7 +122,7 @@ async function startSession(sessionId) {
 
     if (rt.sock !== sock || rt.stopping || !store.getState().sessions[sessionId]) return;
 
-    if (qr || connection === 'open') rt.transportReady = true;
+    if (qr) rt.transportReady = true;
 
     if (connection === 'open') {
       rt.state = 'CONNECTED';
@@ -227,7 +227,7 @@ async function requestPairingCode(sessionId, phoneNumber) {
           error ? reject(error) : resolve();
         };
         const onUpdate = ({ qr, connection, lastDisconnect } = {}) => {
-          if (qr || connection === 'open') {
+          if (qr) {
             rt.transportReady = true;
             finish();
           } else if (connection === 'close') {
@@ -253,6 +253,8 @@ async function requestPairingCode(sessionId, phoneNumber) {
     store.log('pairing', 'WhatsApp issued a pairing code for +' + cleaned + ' (session ' + sessionId + ')');
     return code.replace(/\s+/g, '').toUpperCase();
   })().catch((err) => {
+    rt.pairingCodeIssued = false;
+    rt.transportReady = false;
     rt.state = 'ERROR';
     rt.lastError = err.message;
     store.log('pairing', 'Pairing request failed for +' + cleaned + ' (session ' + sessionId + '): ' + err.message);
