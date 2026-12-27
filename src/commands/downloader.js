@@ -45,6 +45,71 @@ function sanitizeFileName(name) {
     .slice(0, 80) || 'track';
 }
 
+// Squichy-style pure Node.js YouTube search (uses Node's built-in SSL certs)
+async function searchYouTubeNode(query) {
+  const trimmed = query.trim();
+  if (/^https?:\/\//i.test(trimmed)) {
+    return { url: trimmed, title: trimmed, artist: 'YouTube', durationRaw: 'N/A', views: 'N/A', uploadedAt: 'N/A', thumbnail: null };
+  }
+
+  const searchUrl = new URL(buildUrl(['https', '://', 'youtube.com', '/results']));
+  searchUrl.searchParams.set('search_query', trimmed);
+
+  const res = await fetch(searchUrl.toString(), {
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      'Accept-Language': 'en-US,en;q=0.9'
+    }
+  });
+  if (!res.ok) throw new Error(`YouTube search HTTP ${res.status}`);
+  const html = await res.text();
+
+  const marker = 'var ytInitialData = ';
+  const start = html.indexOf(marker);
+  if (start === -1) throw new Error('Could not parse YouTube search results');
+
+  const jsonStart = start + marker.length;
+  const end = html.indexOf(';</script>', jsonStart);
+  const data = JSON.parse(html.slice(jsonStart, end));
+
+  const sections =
+    data?.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents || [];
+
+  let video = null;
+  for (const sec of sections) {
+    const items = sec?.itemSectionRenderer?.contents || [];
+    for (const item of items) {
+      if (item?.videoRenderer?.videoId) {
+        video = item.videoRenderer;
+        break;
+      }
+    }
+    if (video) break;
+  }
+
+  if (!video?.videoId) throw new Error('No matching song found on YouTube');
+
+  const title = video.title?.runs?.map((r) => r.text).join('') || trimmed;
+  const artist = video.ownerText?.runs?.map((r) => r.text).join('') || 'Unknown Artist';
+  const durationRaw = video.lengthText?.simpleText || '0:00';
+  const views = video.shortViewCountText?.simpleText || video.viewCountText?.simpleText || 'N/A';
+  const uploadedAt = video.publishedTimeText?.simpleText || 'N/A';
+  const thumbs = video.thumbnail?.thumbnails || [];
+  const thumbnail = thumbs.length
+    ? thumbs[thumbs.length - 1].url
+    : buildUrl(['https', '://', 'ytimg.com', '/vi/', video.videoId, '/hqdefault.jpg']);
+
+  return {
+    url: buildUrl(['https', '://', 'youtube.com', '/watch?v=', video.videoId]),
+    title,
+    artist,
+    durationRaw,
+    views,
+    uploadedAt,
+    thumbnail
+  };
+}
+
 async function ensureYtDlp() {
   if (fs.existsSync(YT_DLP_BIN) && fs.statSync(YT_DLP_BIN).size > 1_000_000) {
     return YT_DLP_BIN;
@@ -73,47 +138,39 @@ function runYtDlp(bin, args, timeoutMs = 75000) {
           .filter(Boolean)
           .slice(-2)
           .join(' ');
-        return reject(new Error(msg.slice(0, 200)));
+        return reject(new Error(msg.slice(0, 220)));
       }
       resolve(stdout);
     });
   });
 }
 
-function commonYtDlpFlags() {
-  const flags = [
-    '--no-playlist',
-    '--no-warnings',
-    '--geo-bypass',
-    '--extractor-args', 'youtube:player_client=tv_embedded,web_safari,mweb,android_vr'
-  ];
-  if (process.env.YT_COOKIES && process.env.YT_COOKIES.trim()) {
-    fs.writeFileSync(YT_COOKIES_FILE, process.env.YT_COOKIES.trim());
-    flags.unshift(YT_COOKIES_FILE);
-    flags.unshift('--cookies');
-  }
-  return flags;
-}
-
-async function searchAndDownloadYouTube(query) {
+async function downloadMp3FromUrl(videoUrl) {
   const bin = await ensureYtDlp();
-  const isUrl = /^https?:\/\//i.test(query.trim());
-  const target = isUrl ? query.trim() : `ytsearch1:${query.trim()} official audio`;
-
   const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const outTemplate = path.join('/tmp', `kv_yt_${id}.%(ext)s`);
   const expectedMp3 = outTemplate.replace('%(ext)s', 'mp3');
 
   const args = [
-    ...commonYtDlpFlags(),
+    '--no-check-certificate',
+    '--no-playlist',
+    '--no-warnings',
+    '--geo-bypass',
     '--print-json',
     '--extract-audio',
     '--audio-format', 'mp3',
     '--audio-quality', '128K',
     '--ffmpeg-location', ffmpegPath,
+    '--extractor-args', 'youtube:player_client=tv_embedded,web_safari,mweb,android_vr',
     '-o', outTemplate,
-    target
+    videoUrl
   ];
+
+  if (process.env.YT_COOKIES && process.env.YT_COOKIES.trim()) {
+    fs.writeFileSync(YT_COOKIES_FILE, process.env.YT_COOKIES.trim());
+    args.unshift(YT_COOKIES_FILE);
+    args.unshift('--cookies');
+  }
 
   try {
     const stdout = await runYtDlp(bin, args);
@@ -121,7 +178,6 @@ async function searchAndDownloadYouTube(query) {
       .split('\n')
       .map((l) => l.trim())
       .find((l) => l.startsWith('{') && l.endsWith('}'));
-
     const meta = jsonLine ? JSON.parse(jsonLine) : {};
 
     if (!fs.existsSync(expectedMp3)) {
@@ -131,20 +187,7 @@ async function searchAndDownloadYouTube(query) {
     if (buffer.length < 4096) {
       throw new Error('Downloaded audio file was empty');
     }
-
-    const videoUrl = meta.webpage_url || (meta.id ? buildUrl(['https', '://', 'youtube.com', '/watch?v=', meta.id]) : '');
-    const thumbnail = meta.thumbnail || (Array.isArray(meta.thumbnails) && meta.thumbnails.length ? meta.thumbnails[meta.thumbnails.length - 1]?.url : null);
-
-    return {
-      buffer,
-      title: meta.track || meta.title || query,
-      artist: meta.artist || meta.creator || meta.uploader || meta.channel || 'Unknown Artist',
-      durationRaw: meta.duration_string || formatSeconds(meta.duration),
-      views: formatViews(meta.view_count),
-      uploadedAt: formatUploadDate(meta.upload_date),
-      thumbnail,
-      url: videoUrl
-    };
+    return { buffer, meta };
   } finally {
     try {
       if (fs.existsSync(expectedMp3)) fs.unlinkSync(expectedMp3);
@@ -153,7 +196,19 @@ async function searchAndDownloadYouTube(query) {
 }
 
 async function searchAndDownload(query) {
-  return await searchAndDownloadYouTube(query);
+  const found = await searchYouTubeNode(query);
+  const { buffer, meta } = await downloadMp3FromUrl(found.url);
+
+  return {
+    buffer,
+    title: meta.track || meta.title || found.title,
+    artist: meta.artist || meta.creator || meta.uploader || found.artist,
+    durationRaw: meta.duration_string || (meta.duration ? formatSeconds(meta.duration) : found.durationRaw),
+    views: meta.view_count ? formatViews(meta.view_count) : found.views,
+    uploadedAt: meta.upload_date ? formatUploadDate(meta.upload_date) : found.uploadedAt,
+    thumbnail: meta.thumbnail || found.thumbnail,
+    url: meta.webpage_url || found.url
+  };
 }
 
 async function sendTrackWithDetails(sock, msg, query, cmdLabel) {
