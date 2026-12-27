@@ -37,15 +37,18 @@ async function pollStatus() {
     const data = await apiJson('/api/sessions/' + encodeURIComponent(currentSessionId) + '/status');
     setStatus(data.state);
     if (data.state === 'CONNECTED') {
-      formStep.style.display = 'none';
+      formStep.style.display = 'block';
       codeStep.style.display = 'none';
       errorText.textContent = '';
+      generateBtn.disabled = false;
+      generateBtn.textContent = 'PAIR ANOTHER NUMBER';
       clearInterval(pollTimer);
       if (!connectedMessageShown) {
         connectedMessageShown = true;
         const message = document.createElement('p');
         message.style.cssText = 'text-align:center;color:#57e3a2;font-weight:800;margin-top:18px;';
-        message.textContent = '✓ WhatsApp connected successfully. Your linked bot session is ready.';
+        message.id = 'connectedMessage';
+        message.textContent = '✓ WhatsApp connected successfully. Your linked bot session is ready. You can pair another number below.';
         document.getElementById('statusBox').insertAdjacentElement('afterend', message);
       }
     } else if (data.state === 'ERROR' || data.state === 'LOGGED_OUT') {
@@ -71,6 +74,9 @@ generateBtn.addEventListener('click', async () => {
   generateBtn.disabled = true;
   generateBtn.textContent = 'CONNECTING TO WHATSAPP…';
   try {
+    clearInterval(pollTimer);
+    connectedMessageShown = false;
+    document.getElementById('connectedMessage')?.remove();
     await discardPendingSession();
     const sessionData = await apiJson('/api/sessions', {
       method: 'POST',
