@@ -68,7 +68,27 @@ function register(reg) {
   add('setbio','OWNER','Set the WhatsApp profile status (owner only)',async(s,m,a,t)=>{if(!isOwner(m,s))return send(s,m,'DENIED',['OWNER ONLY']);if(!t)return send(s,m,'USAGE',['.setbio <status text>']);await s.updateProfileStatus(t.slice(0,139));return send(s,m,'SUCCESS',['WhatsApp profile status updated.']);});
   add('settagline','OWNER','Save a bot tagline for this session (owner only)',(s,m,a,t)=>{if(!isOwner(m,s))return send(s,m,'DENIED',['OWNER ONLY']);if(!t)return send(s,m,'USAGE',['.settagline <tagline>']);store.updateSessionSettings(s.sessionId,{tagline:t.slice(0,120)});return send(s,m,'SUCCESS',['Session tagline saved.']);});
   add('resetstats','OWNER','Reset the command execution counter (owner only)',(s,m)=>{if(!isOwner(m,s))return send(s,m,'DENIED',['OWNER ONLY']);const st=store.getState();st.stats.commandsExecuted=0;st.stats.commandStats={};st.stats.userStats={};store.save();return send(s,m,'SUCCESS',['Command counter reset.']);});
-  add('getpp','INFO','Show a WhatsApp profile picture',(s,m)=>{const id=m.message?.extendedTextMessage?.contextInfo?.mentionedJid?.[0]||m.key.participant||m.key.remoteJid;return s.profilePictureUrl(id,'image').then(url=>s.sendMessage(m.key.remoteJid,{image:{url},caption:'Profile picture'},{quoted:m})).catch(()=>send(s,m,'PROFILE PICTURE',['No profile picture is available.']));});
+  add('getpp','INFO','Show the profile picture of a mentioned or replied-to WhatsApp user',async(s,m)=>{
+    const root=m.message?.ephemeralMessage?.message||m.message?.viewOnceMessage?.message||m.message?.viewOnceMessageV2?.message||m.message;
+    const ctx=root?.extendedTextMessage?.contextInfo||m.message?.extendedTextMessage?.contextInfo||{};
+    const mentioned=Array.isArray(ctx.mentionedJid)?ctx.mentionedJid:[];
+    const quotedJid=ctx.fromMe
+      ? String(s.user?.id||'').split(':')[0]
+      : (ctx.participant||(!m.key.remoteJid?.endsWith('@g.us')&&ctx.stanzaId?m.key.remoteJid:null));
+    const senderJid=m.key.participant||(!m.key.remoteJid?.endsWith('@g.us')?m.key.remoteJid:null);
+    const candidates=[...mentioned,quotedJid,senderJid]
+      .filter(Boolean)
+      .map(id=>String(id).replace(/:\\d+(?=@)/,''));
+    const targets=[...new Set(candidates)];
+    if(!targets.length)return send(s,m,'PROFILE PICTURE',['Reply to a person\'s message or mention them with @ to fetch their profile picture.']);
+    for(const id of targets){
+      try{
+        const url=await s.profilePictureUrl(id,'image');
+        if(url)return s.sendMessage(m.key.remoteJid,{image:{url},caption:'🖼️ Profile picture of @'+id.split('@')[0],mentions:[id]},{quoted:m});
+      }catch(_){}
+    }
+    return send(s,m,'PROFILE PICTURE',['No profile picture is available for that person. Their WhatsApp privacy settings may hide it.']);
+  });
   add('myactivity','INFO','Show your command activity summary',(s,m)=>{const id=m.key.participant||m.key.remoteJid,n=store.getState().stats.userStats?.[id]||0;return send(s,m,'MY ACTIVITY',['Your commands: '+n,'Bot-wide commands: '+store.getState().stats.commandsExecuted]);});
   add('privacy','INFO','Show the WhatsApp account privacy settings',async(s,m)=>{if(typeof s.fetchPrivacySettings!=='function')return send(s,m,'PRIVACY',['This Baileys version does not expose privacy settings.']);const p=await s.fetchPrivacySettings();return send(s,m,'PRIVACY',Object.entries(p||{}).map(([k,v])=>k+': '+v));});
   add('weather','TOOLS','Get current weather for a city',async(s,m,a,t)=>{if(!t)return send(s,m,'USAGE',['.weather <city>']);const geo=await fetch('https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(t)+'&count=1&language=en&format=json').then(r=>{if(!r.ok)throw Error('Geocoding service unavailable');return r.json();});const place=geo.results?.[0];if(!place)return send(s,m,'WEATHER',['Location not found.']);const data=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+place.latitude+'&longitude='+place.longitude+'&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m').then(r=>{if(!r.ok)throw Error('Weather service unavailable');return r.json();});const v=data.current;return send(s,m,'WEATHER',[place.name+', '+(place.country||''),'Temperature: '+v.temperature_2m+'°C','Feels like: '+v.apparent_temperature+'°C','Humidity: '+v.relative_humidity_2m+'%','Wind: '+v.wind_speed_10m+' km/h','Precipitation: '+v.precipitation+' mm','Weather code: '+v.weather_code]);});
