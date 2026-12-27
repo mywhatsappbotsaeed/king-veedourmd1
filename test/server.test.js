@@ -209,12 +209,15 @@ test('advanced admin APIs manage users, groups, command policies, integrations a
     assert.equal(addGroup.status, 200);
     const groupUpdate = await fetch(instance.baseUrl + '/api/admin/groups/' + encodeURIComponent(groupId), {
       method: 'POST', headers: { cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ antilink: true, antispam: true, slowmode: 15, rules: 'Be respectful', badwords: ['spam phrase'], approvedLinks: ['example.com'] })
+      body: JSON.stringify({ antilink: true, antispam: true, slowmode: 15, rules: 'Be respectful', welcomeEnabled: true, goodbyeEnabled: true, welcomeText: 'Hello {user}', goodbyeText: 'Bye {user}', badwords: ['spam phrase'], approvedLinks: ['example.com'] })
     });
     assert.equal(groupUpdate.status, 200);
     const group = await groupUpdate.json();
     assert.equal(group.antilink, true);
     assert.equal(group.slowmode, 15);
+    assert.equal(group.welcomeEnabled, true);
+    assert.equal(group.goodbyeEnabled, true);
+    assert.equal(group.welcomeText, 'Hello {user}');
     assert.deepEqual(group.badwords, ['spam phrase']);
 
     const policy = await fetch(instance.baseUrl + '/api/commands/ping/policy', {
