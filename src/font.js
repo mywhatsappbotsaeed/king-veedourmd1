@@ -32,8 +32,23 @@ function toMonospace(input) {
 //   ╰┄┄┄┄┄┄┄┄┄┄┄┄┄〩
 // `title` is run through toMonospace automatically; each entry in `lines` is
 // used as-is (so callers can mix monospaced labels with normal values/mentions).
+const TITLE_EMOJI = {
+  PONG: '🏓', ALIVE: '💚', RUNTIME: '⏱️', OWNER: '👑', PREFIX: '🔣',
+  MENU: '📜', 'INFO BOT': '🤖', HELP: '❔', SUCCESS: '✅', DENIED: '🚫',
+  'ACCESS DENIED': '🚫', ERROR: '❌', USAGE: '⚠️', WARNING: '⚠️',
+  'DAILY LIMIT': '⛔', COOLDOWN: '⏳', DISABLED: '🚧', 'GROUP INFO': '👥',
+  ADMINS: '🛡️', 'TAG ALL': '📢', 'HIDE TAG': '📣', 'GROUP ADMINS': '🛡️',
+  SEARCHING: '🔎', 'NOW PLAYING': '🎵', CALCULATOR: '🧮', PASSWORD: '🔐',
+  MODE: '🌐', MAINTENANCE: '🛠️', 'IMAGE PALETTE': '🎨', 'VIDEO INFO': '🎬',
+  TRANSCRIPTION: '📝', 'BOT STATS': '📊', 'CHAT ID': '🆔', 'MY JID': '🆔',
+  'MESSAGE INFO': 'ℹ️', 'WELCOME BACK': '👋', 'COIN FLIP': '🪙', DICE: '🎲',
+  '8 BALL': '🎱', CHOICE: '🎯', RANDOM: '🎲', TRUTH: '🤫', DARE: '🔥',
+  JOKE: '😂', MOTIVATION: '💪', FACT: '💡', EMOJI: '😎', 'QR CODE': '🔳'
+};
+
 function box(title, lines) {
-  let out = `╭┈〔 *${toMonospace(title)}* 〕\n`;
+  const emoji = TITLE_EMOJI[String(title).toUpperCase()] || '✨';
+  let out = `╭┈〔 ${emoji} *${toMonospace(title)}* 〕\n`;
   out += `┆𖤍╭────↯\n`;
   for (const line of lines) {
     // A line already starting with '→' is a sub-header (like Squichy's
