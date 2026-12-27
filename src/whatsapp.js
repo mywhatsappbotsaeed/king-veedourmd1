@@ -80,7 +80,7 @@ async function startSession(sessionId) {
   sock.ev.on('creds.update', saveCreds);
 
   sock.ev.on('connection.update', (update) => {
-    const { connection, lastDisconnect } = update;
+    const { qr, connection, lastDisconnect } = update;
 
     if (rt.sock !== sock || rt.stopping || !store.getState().sessions[sessionId]) return;
 
