@@ -23,6 +23,7 @@ This is a runnable WhatsApp bot built with Baileys, Express and a real owner das
 - `LIBRETRANSLATE_URL` enables `.translate` using a LibreTranslate-compatible server.
 - `NEWS_API_KEY` enables `.news`.
 - `TMDB_API_KEY` enables `.movie`.
+- `SCREENSHOT_API_KEY` enables `.screenshot` for public websites only.
 - `.weather`, `.define` and `.shorten` use public services and do not require a key.
 - `.remind` and `.timer` are in-memory timers; they are lost if the bot process restarts.
 
