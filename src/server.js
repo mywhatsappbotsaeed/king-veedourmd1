@@ -219,6 +219,11 @@ function createServer() {
     let sessionId;
     try {
       sessionId = wa.createSession(null);
+      // Bind this pending session to the exact number submitted on the pairing page
+      // without storing the phone number itself in the session metadata.
+      store.updateSession(sessionId, {
+        pairingNumberHash: crypto.createHash('sha256').update(number).digest('hex')
+      });
       await wa.startSession(sessionId);
       res.json({ sessionId });
     } catch (err) {
@@ -233,6 +238,11 @@ function createServer() {
     const number = String(req.body?.number || '').replace(/[^0-9]/g, '');
     if (!validSessionId(id) || !store.getState().sessions[id]) return res.status(404).json({ error: 'WhatsApp session not found.' });
     if (number.length < 8 || number.length > 15) return res.status(400).json({ error: 'Enter a valid international phone number.' });
+    const expectedHash = store.getState().sessions[id].pairingNumberHash;
+    const actualHash = crypto.createHash('sha256').update(number).digest('hex');
+    if (!expectedHash || expectedHash !== actualHash) {
+      return res.status(403).json({ error: 'This pairing session was created for a different phone number. Start a new pairing session.' });
+    }
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
     if (!consumePublicLimit(`pair:${ip}`, 6, 15 * 60 * 1000)) {
       return res.status(429).json({ error: 'Too many pairing-code requests. Wait 15 minutes and try again.' });
@@ -244,6 +254,21 @@ function createServer() {
       wa.removeSession(id);
       res.status(400).json({ error: err.message });
     }
+  });
+
+  // A visitor can cancel only their unpaired, not-yet-connected session.
+  // The random session ID is the cancellation capability; paired sessions are protected.
+  app.delete('/api/sessions/:id/pending', (req, res) => {
+    const { id } = req.params;
+    const record = store.getState().sessions[id];
+    if (!validSessionId(id) || !record) return res.status(404).json({ error: 'WhatsApp session not found.' });
+    const status = wa.getStatus(id);
+    if (record.phoneNumber || status.state === 'CONNECTED' || Date.now() - Number(record.createdAt || 0) > 30 * 60 * 1000) {
+      return res.status(409).json({ error: 'Only a newly created, unpaired session can be cancelled here.' });
+    }
+    wa.removeSession(id);
+    store.log('pairing', 'Visitor cancelled an unpaired WhatsApp session.');
+    res.json({ ok: true });
   });
 
   app.get('/api/sessions/:id/status', (req, res) => {
