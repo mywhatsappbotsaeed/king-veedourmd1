@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const commands = require('../src/commands');
 test('command registry loads and every entry has a handler', () => {
+  console.log('Registered command handlers:', commands.registry.size);
   assert.ok(commands.registry.size >= 50, 'expected expanded command registry');
   for (const [name, meta] of commands.registry) {
     assert.match(name, /^[a-z0-9]+$/);
