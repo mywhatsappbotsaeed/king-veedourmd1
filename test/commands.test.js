@@ -152,3 +152,32 @@ test('user bans, command roles and cooldown policies are enforced', async () => 
     store.save();
   }
 });
+
+
+test('group-specific welcome and goodbye templates override session defaults', async () => {
+  const store = require('../src/store');
+  const { handleGroupParticipantsUpdate } = require('../src/commands/group');
+  const sessionId = 'groupmsg001';
+  const groupId = '12345-67890@g.us';
+  const member = '2348012345678@s.whatsapp.net';
+  store.addSession(sessionId, { id: sessionId });
+  store.updateSessionSettings(sessionId, { welcomeEnabled: false, goodbyeEnabled: false });
+  store.getState().groups[groupId] = {
+    welcomeEnabled: true, goodbyeEnabled: true,
+    welcomeText: 'Welcome {user} to this group!',
+    goodbyeText: 'Goodbye {user}!'
+  };
+  const sent = [];
+  const sock = { sessionId, sendMessage: async (jid, payload) => { sent.push({ jid, ...payload }); } };
+  try {
+    await handleGroupParticipantsUpdate(sock, { id: groupId, participants: [member], action: 'add' }, sessionId);
+    await handleGroupParticipantsUpdate(sock, { id: groupId, participants: [member], action: 'remove' }, sessionId);
+    assert.equal(sent.length, 2);
+    assert.ok(sent[0].text.includes('Welcome @2348012345678'));
+    assert.ok(sent[1].text.includes('Goodbye @2348012345678'));
+  } finally {
+    store.removeSession(sessionId);
+    delete store.getState().groups[groupId];
+    store.save();
+  }
+});
