@@ -40,7 +40,7 @@ side by side. Pairing is by WhatsApp phone-number pairing code only; the web UI 
 number with its live status, and lets you log out or fully remove any of them.
 
 ### Dashboard
-- Owner login (username/password you set via env vars)
+- Owner login (password-only; set ADMIN_PASSWORD via environment variables)
 - Live overview: how many numbers are connected, uptime, command counts, memory/CPU — all real
 - WhatsApp pairing page (public — phone-number pairing code, no QR, supports multiple numbers)
 - WhatsApp Connections page (owner-only): every paired number, its status, log out / remove
@@ -66,7 +66,7 @@ npm start
 ```
 
 Open `http://localhost:3000/pair.html` to pair WhatsApp, and
-`http://localhost:3000` to log into the dashboard.
+`http://localhost:3000` to log into the dashboard with your admin password.
 
 ## 2. Push to GitHub
 
@@ -90,9 +90,8 @@ git push -u origin main
 
    | Variable | Value |
    |---|---|
-   | `ADMIN_USERNAME` | your choice |
-   | `ADMIN_PASSWORD` | a strong password — don't reuse this anywhere else |
-   | `SESSION_SECRET` | a long random string |
+      | `ADMIN_PASSWORD` | a strong password of at least 12 characters — don't reuse it anywhere else |
+   | `SESSION_SECRET` | a private random string of at least 32 characters |
    | `BOT_NAME` | King Veedour MD |
    | `OWNER_NAME` | your name |
    | `OWNER_NUMBER` | your WhatsApp number, digits only, with country code |
@@ -100,7 +99,7 @@ git push -u origin main
    | `AUTH_DIR` | `/data/auth` |
    | `DB_FILE` | `/data/store.json` |
 
-5. Set `ADMIN_USERNAME` to a unique value (not `admin`), `ADMIN_PASSWORD` to a unique password of at least 16 characters, and `SESSION_SECRET` to at least 32 random characters. Production startup refuses the sample placeholders and insecure defaults.\n6. Deploy. Railway will give you a public URL like `https://<something>.up.railway.app`.
+5. Set `ADMIN_PASSWORD` to a unique password of at least 12 characters and `SESSION_SECRET` to at least 32 random characters. The dashboard uses password-only login; no username is needed.\n6. Deploy. Railway will give you a public URL like `https://<something>.up.railway.app`.
    That's your real dashboard URL — bookmark it.
 7. Visit `https://<your-url>/pair.html`, enter your WhatsApp number, press
    **GENERATE PAIRING CODE**. WhatsApp will prompt you on your phone to link a device —
