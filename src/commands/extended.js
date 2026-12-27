@@ -17,7 +17,7 @@ function calculate(input){
 
 function register(reg) {
   const add = (name, category, description, handler) => reg(name,{category,description,handler});
-  const support=(kind,s,m,t)=>{if(!t)return send(s,m,'USAGE',['.'+kind.replace(/\\s/g,'')+' <message>']);store.log(kind,`From ${m.key.participant||m.key.remoteJid}: ${t.slice(0,2000)}`);const owner=String(store.getSessionSettings(s.sessionId).ownerNumber||store.getState().settings.ownerNumber||'').replace(/\\D/g,'');if(owner)s.sendMessage(owner+'@s.whatsapp.net',{text:kind.toUpperCase()+': '+t.slice(0,2000)}).catch(()=>{});return send(s,m,'SUCCESS',['Your '+kind+' was saved for the bot owner.']);};
+  const support=(kind,s,m,t)=>{if(!t)return send(s,m,'USAGE',['.'+kind.replace(/\s/g,'')+' <message>']);store.log(kind,`From ${m.key.participant||m.key.remoteJid}: ${t.slice(0,2000)}`);const owner=String(store.getSessionSettings(s.sessionId).ownerNumber||store.getState().settings.ownerNumber||'').replace(/\D/g,'');if(owner)s.sendMessage(owner+'@s.whatsapp.net',{text:kind.toUpperCase()+': '+t.slice(0,2000)}).catch(()=>{});return send(s,m,'SUCCESS',['Your '+kind+' was saved for the bot owner.']);};
 
   add('time','INFO','Show the current time',(s,m)=>send(s,m,'TIME',[new Date().toLocaleTimeString()]));
   add('date','INFO','Show the current date',(s,m)=>send(s,m,'DATE',[new Date().toLocaleDateString()]));
@@ -99,8 +99,8 @@ function register(reg) {
   add('autoviewstatus','OWNER','Toggle automatic status views (owner only)',(s,m,a)=>{if(!isOwner(m,s))return send(s,m,'DENIED',['OWNER ONLY']);const v=(a[0]||'').toLowerCase();if(!['on','off'].includes(v))return send(s,m,'USAGE',['.autoviewstatus on|off']);store.updateSessionSettings(s.sessionId,{autoViewStatus:v==='on'});return send(s,m,'SUCCESS',['Automatic status views '+v+'.']);});
   add('movie','MEDIA','Search for a movie using TMDB (requires API key)',async(s,m,a,t)=>{const key=process.env.TMDB_API_KEY;if(!key)return send(s,m,'NOT CONFIGURED',['Set TMDB_API_KEY on the server to enable movie search.']);if(!t)return send(s,m,'USAGE',['.movie <movie title>']);const data=await fetch('https://api.themoviedb.org/3/search/movie?api_key='+encodeURIComponent(key)+'&query='+encodeURIComponent(t)).then(r=>{if(!r.ok)throw Error('Movie provider returned '+r.status);return r.json();});const x=data.results?.[0];if(!x)return send(s,m,'MOVIE',['No matching movie found.']);return send(s,m,'MOVIE INFO',[x.title+' ('+(x.release_date||'release date unknown').slice(0,4)+')','Rating: '+(x.vote_average??'n/a')+'/10',x.overview||'No synopsis available.']);});
   add('save','TEXT','Save a replied message to the bot bookmark list',(s,m)=>{const q=m.message?.extendedTextMessage?.contextInfo?.quotedMessage;if(!q)return send(s,m,'USAGE',['Reply to a message with .save']);const text=q.conversation||q.extendedTextMessage?.text||q.imageMessage?.caption||q.videoMessage?.caption||'[Media message]';const st=store.getState();st.savedMessages=st.savedMessages||[];st.savedMessages.unshift({chat:m.key.remoteJid,sender:m.message?.extendedTextMessage?.contextInfo?.participant||'unknown',text:String(text).slice(0,3000),savedAt:Date.now()});st.savedMessages=st.savedMessages.slice(0,100);store.save();return send(s,m,'SAVED',['Message saved to the local bot bookmark list.']);});
-  add('report','SUPPORT','Send a report to the bot owner',(s,m,a,t)=>support('report',s,m,t)),
-  add('feedback','SUPPORT','Send feedback to the bot owner',(s,m,a,t)=>support('feedback',s,m,t)),
-  add('bugreport','SUPPORT','Send a bug report to the bot owner',(s,m,a,t)=>support('bug report',s,m,t)),
+  add('report','SUPPORT','Send a report to the bot owner',(s,m,a,t)=>support('report',s,m,t));
+  add('feedback','SUPPORT','Send feedback to the bot owner',(s,m,a,t)=>support('feedback',s,m,t));
+  add('bugreport','SUPPORT','Send a bug report to the bot owner',(s,m,a,t)=>support('bug report',s,m,t));
 }
 module.exports={register,calculate};
