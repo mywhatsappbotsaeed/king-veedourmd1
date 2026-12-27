@@ -17,7 +17,7 @@ function defaultSettings() {
 function defaultState() {
   return {
     settings: { ...defaultSettings(), maxSessions: Math.max(1, Math.min(Number(process.env.MAX_SESSIONS) || 50, 500)) },
-    sessionSettings: {}, commands: {}, groups: {}, sessions: {}, scheduledJobs: [], logs: [],
+    sessionSettings: {}, commands: {}, commandPolicies: {}, users: {}, groups: {}, sessions: {}, scheduledJobs: [], logs: [],
     stats: { startedAt: Date.now(), commandsExecuted: 0, commandStats: {}, userStats: {} }
   };
 }
@@ -32,6 +32,8 @@ function load() {
       state.stats.commandStats = state.stats.commandStats || {};
       state.stats.userStats = state.stats.userStats || {};
       state.sessionSettings = parsed.sessionSettings || {};
+      state.users = parsed.users || {};
+      state.commandPolicies = parsed.commandPolicies || {};
       state.scheduledJobs = Array.isArray(parsed.scheduledJobs) ? parsed.scheduledJobs : [];
       // Migrate old global automation values into each existing session once.
       for (const id of Object.keys(state.sessions || {})) {
@@ -57,6 +59,22 @@ function log(type, message) { state.logs.unshift({ time: Date.now(), type, messa
 function incCommandCount(name, user) { state.stats.commandsExecuted += 1; if (name) state.stats.commandStats[name] = (state.stats.commandStats[name] || 0) + 1; if (user) state.stats.userStats[user] = (state.stats.userStats[user] || 0) + 1; save(); }
 function setCommandEnabled(name, enabled) { state.commands[name] = { ...(state.commands[name] || {}), enabled }; save(); }
 function isCommandEnabled(name) { const c = state.commands[name]; return !c || c.enabled !== false; }
+function getUserProfile(userId) {
+  return { role: 'member', banned: false, premiumUntil: 0, dailyLimit: 0, ...(state.users[userId] || {}) };
+}
+function updateUserProfile(userId, patch) {
+  state.users[userId] = { ...getUserProfile(userId), ...patch, updatedAt: Date.now() };
+  save();
+  return getUserProfile(userId);
+}
+function getCommandPolicy(name) {
+  return { allowedRoles: ['member', 'premium', 'admin'], cooldownSeconds: 0, ...(state.commandPolicies[name] || {}) };
+}
+function updateCommandPolicy(name, patch) {
+  state.commandPolicies[name] = { ...getCommandPolicy(name), ...patch, updatedAt: Date.now() };
+  save();
+  return getCommandPolicy(name);
+}
 function addSession(id, meta) { state.sessions[id] = meta; state.sessionSettings[id] = sessionDefaults(); save(); }
 function updateSession(id, patch) { state.sessions[id] = { ...(state.sessions[id] || {}), ...patch }; save(); }
 function removeSession(id) { delete state.sessions[id]; delete state.sessionSettings[id]; removeScheduledJobsForSession(id); save(); }
@@ -66,4 +84,4 @@ function removeScheduledJob(id) { state.scheduledJobs = (state.scheduledJobs || 
 function removeScheduledJobsForSession(sessionId) { state.scheduledJobs = (state.scheduledJobs || []).filter(job => job.sessionId !== sessionId); save(); }
 function backup() { return JSON.stringify(state, null, 2); }
 function restore(json) { const parsed = JSON.parse(json); state = { ...defaultState(), ...parsed }; state.stats = { ...defaultState().stats, ...(parsed.stats || {}) }; state.stats.commandStats = state.stats.commandStats || {}; state.stats.userStats = state.stats.userStats || {}; state.sessionSettings = parsed.sessionSettings || {}; state.scheduledJobs = Array.isArray(parsed.scheduledJobs) ? parsed.scheduledJobs : []; save(); }
-module.exports = { load, save, getState, updateSettings, getSessionSettings, updateSessionSettings, log, incCommandCount, setCommandEnabled, isCommandEnabled, addSession, updateSession, removeSession, listSessions, addScheduledJob, removeScheduledJob, removeScheduledJobsForSession, backup, restore };
+module.exports = { load, save, getState, updateSettings, getSessionSettings, updateSessionSettings, log, incCommandCount, setCommandEnabled, isCommandEnabled, getUserProfile, updateUserProfile, getCommandPolicy, updateCommandPolicy, addSession, updateSession, removeSession, listSessions, addScheduledJob, removeScheduledJob, removeScheduledJobsForSession, backup, restore };
