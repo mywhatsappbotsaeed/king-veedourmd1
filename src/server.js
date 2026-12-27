@@ -91,6 +91,12 @@ class FileSessionStore extends session.Store {
 }
 function consumePublicLimit(key, limit, windowMs) {
   const now = Date.now();
+  if (publicLimits.size > 5000) {
+    for (const [storedKey, value] of publicLimits) {
+      if (value.resetAt <= now) publicLimits.delete(storedKey);
+    }
+    while (publicLimits.size > 10000) publicLimits.delete(publicLimits.keys().next().value);
+  }
   const entry = publicLimits.get(key);
   if (!entry || now >= entry.resetAt) {
     publicLimits.set(key, { count: 1, resetAt: now + windowMs });
@@ -109,6 +115,7 @@ function createServer() {
   const production = process.env.NODE_ENV === 'production';
   if (production && (
     !process.env.ADMIN_USERNAME ||
+    process.env.ADMIN_USERNAME.toLowerCase() === 'admin' ||
     !process.env.ADMIN_PASSWORD ||
     process.env.ADMIN_PASSWORD.length < 16 ||
     process.env.ADMIN_PASSWORD === 'change-this-password' ||
@@ -230,12 +237,13 @@ function createServer() {
       const code = await wa.requestPairingCode(id, number);
       res.json({ code });
     } catch (err) {
+      wa.removeSession(id);
       res.status(400).json({ error: err.message });
     }
   });
 
   app.get('/api/sessions/:id/status', (req, res) => {
-    if (!validSessionId(req.params.id)) return res.status(400).json({ error: 'Invalid session.' });
+    if (!validSessionId(req.params.id) || !store.getState().sessions[req.params.id]) return res.status(404).json({ error: 'WhatsApp session not found.' });
     res.json(wa.getStatus(req.params.id));
   });
 
@@ -337,7 +345,7 @@ function createServer() {
     const stringFields = {
       prefix: 3, autoReplyText: 500, welcomeText: 500, goodbyeText: 500, autoReactEmoji: 16
     };
-    const booleanFields = ['autoReply', 'autoReact', 'autoRead', 'autoTyping', 'autoViewStatus', 'autoReactStatus', 'welcomeEnabled', 'goodbyeEnabled', 'antilink'];
+    const booleanFields = ['autoReply', 'autoReact', 'autoRead', 'autoTyping', 'autoViewStatus', 'autoReactStatus', 'welcomeEnabled', 'goodbyeEnabled', 'antilink', 'maintenance'];
     const patch = {};
     for (const [key, max] of Object.entries(stringFields)) {
       if (typeof input[key] === 'string') patch[key] = input[key].trim().slice(0, max);
@@ -345,6 +353,7 @@ function createServer() {
     for (const key of booleanFields) {
       if (typeof input[key] === 'boolean') patch[key] = input[key];
     }
+    if (input.mode === 'public' || input.mode === 'private') patch.mode = input.mode;
     if (patch.prefix !== undefined && !patch.prefix) {
       return res.status(400).json({ error: 'Prefix cannot be empty.' });
     }
