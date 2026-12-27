@@ -2,21 +2,6 @@ const sharp = require('sharp');
 const { downloadMediaMessage } = require('@whiskeysockets/baileys');
 const { toMonospace, box } = require('../font');
 
-function getQuoted(msg) {
-  const ctx = msg.message?.extendedTextMessage?.contextInfo ||
-    msg.message?.ephemeralMessage?.message?.extendedTextMessage?.contextInfo;
-  if (!ctx?.quotedMessage || !ctx.stanzaId) return null;
-  return {
-    key: {
-      remoteJid: msg.key.remoteJid,
-      id: ctx.stanzaId,
-      participant: ctx.participant,
-      fromMe: Boolean(ctx.fromMe)
-    },
-    message: ctx.quotedMessage
-  };
-}
-
 function unwrapMessage(message) {
   let current = message;
   for (let i = 0; i < 6 && current; i++) {
@@ -31,6 +16,24 @@ function unwrapMessage(message) {
     current = next;
   }
   return current;
+}
+
+function getQuoted(msg) {
+  const root = unwrapMessage(msg.message) || msg.message;
+  const ctx =
+    root?.extendedTextMessage?.contextInfo ||
+    msg.message?.extendedTextMessage?.contextInfo ||
+    msg.message?.ephemeralMessage?.message?.extendedTextMessage?.contextInfo;
+  if (!ctx?.quotedMessage || !ctx.stanzaId) return null;
+  return {
+    key: {
+      remoteJid: msg.key.remoteJid,
+      id: ctx.stanzaId,
+      participant: ctx.participant,
+      fromMe: Boolean(ctx.fromMe)
+    },
+    message: ctx.quotedMessage
+  };
 }
 
 function register(register) {
@@ -91,9 +94,20 @@ function register(register) {
         }, { quoted: msg });
       }
 
+      const mediaObj = image || video || audio;
+
       try {
         const target = { key: fullQuoted.key, message: inner };
-        const buffer = await downloadMediaMessage(target, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage });
+        const buffer = await downloadMediaMessage(
+          target,
+          'buffer',
+          {},
+          {
+            logger: sock.logger,
+            reuploadRequest: sock.updateMediaMessage
+          }
+        );
+
         if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
           throw new Error('WhatsApp returned an empty media file.');
         }
@@ -130,11 +144,12 @@ function register(register) {
           }, { quoted: msg });
         }
       } catch (error) {
-        const reason = /decrypt|media.?key|expired|not found|download|directPath/i.test(error.message)
-          ? 'WhatsApp could not download this media. Make sure it arrived while the bot was online and has not expired.'
-          : 'Could not process this media: ' + String(error.message || 'unknown error').slice(0, 180);
+        const debugInfo = `cached=${Boolean(cached)} url=${Boolean(mediaObj?.url)} path=${Boolean(mediaObj?.directPath)} key=${Boolean(mediaObj?.mediaKey)}`;
         await sock.sendMessage(jid, {
-          text: box('VV FAILED', [reason, '📌 Ask the sender to share it as a normal photo or video if needed.'])
+          text: box('VV FAILED', [
+            String(error?.message || error || 'unknown error').slice(0, 220),
+            debugInfo
+          ])
         }, { quoted: msg });
       }
     }
