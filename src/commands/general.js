@@ -2,11 +2,10 @@ const fs = require('fs');
 const store = require('../store');
 const { toMonospace, box } = require('../font');
 
-function isOwner(msg) {
-  const { settings } = store.getState();
-  if (!settings.ownerNumber) return false;
-  const sender = (msg.key.participant || msg.key.remoteJid || '').replace(/[^0-9]/g, '');
-  return sender.endsWith(settings.ownerNumber.replace(/[^0-9]/g, ''));
+function isOwner(msg, sock) {
+  const sessionNumber = String(sock?.user?.id || '').split(':')[0].replace(/[^0-9]/g, '');
+  const sender = String(msg.key.participant || msg.key.remoteJid || '').replace(/[^0-9]/g, '');
+  return !!sessionNumber && (msg.key.fromMe || sender.endsWith(sessionNumber));
 }
 
 function fmtDuration(ms) {
@@ -36,7 +35,8 @@ function register(register) {
     category: 'GENERAL',
     description: 'Show bot uptime and status',
     handler: async (sock, msg) => {
-      const { settings, stats } = store.getState();
+      const settings = store.getSessionSettings(sock.sessionId);
+      const { stats } = store.getState();
       const text = box('ALIVE', [
         `*${toMonospace('STATUS')}:* ${settings.botName} is online`,
         `*${toMonospace('VERSION')}:* ${settings.version}`,
@@ -61,7 +61,7 @@ function register(register) {
     category: 'GENERAL',
     description: 'Show the bot owner contact',
     handler: async (sock, msg) => {
-      const { settings } = store.getState();
+      const settings = store.getSessionSettings(sock.sessionId);
       const text = box('OWNER', [
         `*${toMonospace('NAME')}:* ${settings.ownerName}`,
         `*${toMonospace('NUMBER')}:* ${settings.ownerNumber || 'not set'}`
@@ -84,12 +84,12 @@ function register(register) {
     category: 'OWNER',
     description: 'Change the command prefix (owner only)',
     handler: async (sock, msg, args) => {
-      if (!isOwner(msg)) return sock.sendMessage(msg.key.remoteJid, { text: box('DENIED', [`${toMonospace('OWNER ONLY')}`]) }, { quoted: msg });
+      if (!isOwner(msg, sock)) return sock.sendMessage(msg.key.remoteJid, { text: box('DENIED', [`${toMonospace('OWNER ONLY')}`]) }, { quoted: msg });
       const newPrefix = args[0];
       if (!newPrefix || newPrefix.length > 3) {
         return sock.sendMessage(msg.key.remoteJid, { text: box('USAGE', [`.${toMonospace('setprefix')} <symbol>`]) }, { quoted: msg });
       }
-      store.updateSettings({ prefix: newPrefix });
+      store.updateSessionSettings(sock.sessionId, { prefix: newPrefix });
       await sock.sendMessage(msg.key.remoteJid, { text: box('SUCCESS', [`*${toMonospace('NEW PREFIX')}:* ${newPrefix}`]) }, { quoted: msg });
     }
   });
@@ -160,7 +160,7 @@ function register(register) {
     if (arg !== 'on' && arg !== 'off') {
       return sock.sendMessage(msg.key.remoteJid, { text: box('USAGE', [`.${toMonospace(key.toLowerCase())} on|off`]) }, { quoted: msg });
     }
-    store.updateSettings({ [key]: arg === 'on' });
+    store.updateSessionSettings(sock.sessionId, { [key]: arg === 'on' });
     await sock.sendMessage(msg.key.remoteJid, { text: box('SUCCESS', [`*${toMonospace(label)}:* ${arg.toUpperCase()}`]) }, { quoted: msg });
   };
 
