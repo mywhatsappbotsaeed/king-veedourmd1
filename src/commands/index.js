@@ -83,7 +83,7 @@ async function handleMessage(sock, msg, sessionId) {
   const text = getText(msg).trim();
   const settings = store.getSessionSettings(sessionId || sock.sessionId);
   if (settings.maintenance && !isOwner(msg, sock)) return;
-  if ((settings.mode || 'private') === 'private' && !isOwner(msg, sock)) return;
+  if ((settings.mode || 'public') === 'private' && !isOwner(msg, sock)) return;
   const prefix = settings.prefix || '.';
 
   const filtered = await groupTools.checkGroupFilters(sock, msg, text).catch(() => false);
