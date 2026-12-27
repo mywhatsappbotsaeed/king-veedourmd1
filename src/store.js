@@ -1,148 +1,61 @@
 // Simple, dependency-free JSON file store.
-// Holds: settings, per-group config, command enable/disable state, and logs.
-// Every write is flushed to disk immediately so state survives restarts.
-
 const fs = require('fs');
 const path = require('path');
-
 const DB_FILE = process.env.DB_FILE || path.join(__dirname, '..', 'data', 'store.json');
 
-function defaultState() {
+function defaultSettings() {
   return {
-    settings: {
-      botName: process.env.BOT_NAME || 'King Veedour MD',
-      ownerName: process.env.OWNER_NAME || 'King Veedour',
-      ownerNumber: process.env.OWNER_NUMBER || '',
-      prefix: process.env.PREFIX || '.',
-      maxSessions: Math.max(1, Math.min(Number(process.env.MAX_SESSIONS) || 50, 500)),
-      version: '5.0.0',
-      language: 'en',
-      autoReply: false,
-      autoReplyText: 'Thanks for your message, I will get back to you soon.',
-      autoReact: false,
-      autoReactEmoji: '⚡',
-      autoRead: false,
-      autoTyping: false,
-      welcomeEnabled: false,
-      welcomeText: 'Welcome to the group, {user}! 🎉',
-      goodbyeEnabled: false,
-      goodbyeText: '{user} has left the group.',
-      antilink: false,
-      botPictureUrl: '',
-      botPicturePath: ''
-    },
-    commands: {}, // commandName -> { enabled: bool }
-    groups: {}, // jid -> { antilink, welcome, goodbye overrides }
-    sessions: {}, // sessionId -> { id, label, phoneNumber, createdAt, connectedAt }
-    logs: [], // { time, type, message }
-    stats: {
-      startedAt: Date.now(),
-      commandsExecuted: 0
-    }
+    botName: process.env.BOT_NAME || 'King Veedour MD', ownerName: process.env.OWNER_NAME || 'King Veedour',
+    ownerNumber: process.env.OWNER_NUMBER || '', prefix: process.env.PREFIX || '.',
+    version: '5.0.0', language: 'en', autoReply: false,
+    autoReplyText: 'Thanks for your message, I will get back to you soon.', autoReact: false,
+    autoReactEmoji: '⚡', autoRead: false, autoTyping: false, welcomeEnabled: false,
+    welcomeText: 'Welcome to the group, {user}! 🎉', goodbyeEnabled: false,
+    goodbyeText: '{user} has left the group.', antilink: false, botPictureUrl: '', botPicturePath: ''
   };
 }
-
+function defaultState() {
+  return {
+    settings: { ...defaultSettings(), maxSessions: Math.max(1, Math.min(Number(process.env.MAX_SESSIONS) || 50, 500)) },
+    sessionSettings: {}, commands: {}, groups: {}, sessions: {}, logs: [],
+    stats: { startedAt: Date.now(), commandsExecuted: 0 }
+  };
+}
 let state = defaultState();
-
 function load() {
   try {
     if (fs.existsSync(DB_FILE)) {
-      const raw = fs.readFileSync(DB_FILE, 'utf8');
-      const parsed = JSON.parse(raw);
+      const parsed = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
       state = { ...defaultState(), ...parsed };
       state.settings = { ...defaultState().settings, ...(parsed.settings || {}) };
-    } else {
-      save();
-    }
-  } catch (err) {
-    console.error('Failed to load store, starting fresh:', err.message);
-    state = defaultState();
-  }
+      state.sessionSettings = parsed.sessionSettings || {};
+      // Migrate old global automation values into each existing session once.
+      for ( (const id of Object.keys(state.sessions || {})) ) {
+        if (!state.sessionSettings[id]) state.sessionSettings[id] = { ...defaultSettings(), ...Object.fromEntries(Object.keys(defaultSettings()).filter(k => parsed.settings && parsed.settings[k] !== undefined).map(k => [k, parsed.settings[k]])) };
+      }
+    } else save();
+  } catch (err) { console.error('Failed to load store, starting fresh:', err.message); state = defaultState(); }
   return state;
 }
-
-function save() {
-  try {
-    fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
-    fs.writeFileSync(DB_FILE, JSON.stringify(state, null, 2));
-  } catch (err) {
-    console.error('Failed to save store:', err.message);
-  }
+function save() { try { fs.mkdirSync(path.dirname(DB_FILE), { recursive: true }); fs.writeFileSync(DB_FILE, JSON.stringify(state, null, 2)); } catch (err) { console.error('Failed to save store:', err.message); } }
+function getState() { return state; }
+function updateSettings(patch) { state.settings = { ...state.settings, ...patch }; save(); return state.settings; }
+function getSessionSettings(id) {
+  if (!state.sessionSettings[id]) { state.sessionSettings[id] = defaultSettings(); save(); }
+  return { ...defaultSettings(), ...state.sessionSettings[id] };
 }
-
-function getState() {
-  return state;
+function updateSessionSettings(id, patch) {
+  if (!state.sessions[id]) throw new Error('Unknown WhatsApp session');
+  state.sessionSettings[id] = { ...getSessionSettings(id), ...patch }; save(); return getSessionSettings(id);
 }
-
-function updateSettings(patch) {
-  state.settings = { ...state.settings, ...patch };
-  save();
-  return state.settings;
-}
-
-function log(type, message) {
-  state.logs.unshift({ time: Date.now(), type, message });
-  if (state.logs.length > 2000) state.logs.length = 2000;
-  save();
-}
-
-function incCommandCount() {
-  state.stats.commandsExecuted += 1;
-  save();
-}
-
-function setCommandEnabled(name, enabled) {
-  state.commands[name] = { ...(state.commands[name] || {}), enabled };
-  save();
-}
-
-function isCommandEnabled(name) {
-  const c = state.commands[name];
-  return !c || c.enabled !== false; // default enabled
-}
-
-function addSession(id, meta) {
-  state.sessions[id] = meta;
-  save();
-}
-
-function updateSession(id, patch) {
-  state.sessions[id] = { ...(state.sessions[id] || {}), ...patch };
-  save();
-}
-
-function removeSession(id) {
-  delete state.sessions[id];
-  save();
-}
-
-function listSessions() {
-  return Object.values(state.sessions);
-}
-
-function backup() {
-  return JSON.stringify(state, null, 2);
-}
-
-function restore(json) {
-  const parsed = JSON.parse(json);
-  state = { ...defaultState(), ...parsed };
-  save();
-}
-
-module.exports = {
-  load,
-  save,
-  getState,
-  updateSettings,
-  log,
-  incCommandCount,
-  setCommandEnabled,
-  isCommandEnabled,
-  addSession,
-  updateSession,
-  removeSession,
-  listSessions,
-  backup,
-  restore
-};
+function log(type, message) { state.logs.unshift({ time: Date.now(), type, message }); if (state.logs.length > 2000) state.logs.length = 2000; save(); }
+function incCommandCount() { state.stats.commandsExecuted += 1; save(); }
+function setCommandEnabled(name, enabled) { state.commands[name] = { ...(state.commands[name] || {}), enabled }; save(); }
+function isCommandEnabled(name) { const c = state.commands[name]; return !c || c.enabled !== false; }
+function addSession(id, meta) { state.sessions[id] = meta; state.sessionSettings[id] = defaultSettings(); save(); }
+function updateSession(id, patch) { state.sessions[id] = { ...(state.sessions[id] || {}), ...patch }; save(); }
+function removeSession(id) { delete state.sessions[id]; delete state.sessionSettings[id]; save(); }
+function listSessions() { return Object.values(state.sessions); }
+function backup() { return JSON.stringify(state, null, 2); }
+function restore(json) { const parsed = JSON.parse(json); state = { ...defaultState(), ...parsed }; state.sessionSettings = parsed.sessionSettings || {}; save(); }
+module.exports = { load, save, getState, updateSettings, getSessionSettings, updateSessionSettings, log, incCommandCount, setCommandEnabled, isCommandEnabled, addSession, updateSession, removeSession, listSessions, backup, restore };
