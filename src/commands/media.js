@@ -51,8 +51,13 @@ function runFfmpeg(args) {
     child.stderr.on('data', chunk => {
       stderr = (stderr + chunk.toString()).slice(-4000);
     });
-    child.once('error', reject);
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error('Video conversion timed out after 90 seconds.'));
+    }, 90000);
+    child.once('error', error => { clearTimeout(timer); reject(error); });
     child.once('close', code => {
+      clearTimeout(timer);
       if (code === 0) return resolve();
       reject(new Error('Video conversion failed: ' + stderr.slice(-700)));
     });
@@ -186,18 +191,30 @@ function register(register) {
       const jid = msg.key.remoteJid;
       const root = unwrapMessage(msg.message) || msg.message;
       const direct = root?.stickerMessage ? { key: msg.key, message: root } : getQuoted(msg);
-      const target = direct && unwrapMessage(direct.message)?.stickerMessage ? direct : null;
-      if (!target) {
+      const unwrapped = direct && unwrapMessage(direct.message);
+      if (!unwrapped?.stickerMessage) {
         return sock.sendMessage(jid, {
-          text: box('TOVID USAGE', ['🎞️ Reply to a sticker with .tovid', '📹 Converts it into an MP4 video.'])
+          text: box('TOVID USAGE', ['🎞️ Reply directly to a sticker with .tovid', '📹 Converts it into an MP4 video.'])
         }, { quoted: msg });
       }
 
+      let stage = 'starting';
       try {
-        const buffer = await downloadMediaMessage(target, 'buffer', {}, {
-          logger: sock.logger,
-          reuploadRequest: sock.updateMediaMessage
-        });
+        stage = 'sending progress message';
+        await sock.sendMessage(jid, {
+          text: box('TOVID', ['⏳ Sticker received. Downloading and converting it to MP4...', '📌 Please wait.'])
+        }, { quoted: msg });
+
+        stage = 'downloading sticker';
+        console.log('[tovid] Download started');
+        const target = { ...direct, message: unwrapped };
+        const buffer = await Promise.race([
+          downloadMediaMessage(target, 'buffer', {}, {
+            logger: sock.logger,
+            reuploadRequest: sock.updateMediaMessage
+          }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('Sticker download timed out after 45 seconds.')), 45000))
+        ]);
         if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
           throw new Error('WhatsApp returned an empty sticker file.');
         }
@@ -205,20 +222,30 @@ function register(register) {
           throw new Error('This sticker is larger than the 15 MB input limit.');
         }
 
+        stage = 'converting sticker to MP4';
+        console.log('[tovid] Download complete (' + buffer.length + ' bytes); conversion started');
         const video = await makeVideoFromSticker(buffer);
+        if (!video?.length) throw new Error('The converted video is empty.');
+
+        stage = 'sending MP4 video';
+        console.log('[tovid] Conversion complete (' + video.length + ' bytes); sending video');
         await sock.sendMessage(jid, {
           video,
           mimetype: 'video/mp4',
           fileName: 'sticker.mp4',
           caption: box('STICKER TO VIDEO', ['✅ Converted successfully.'])
         }, { quoted: msg });
+        console.log('[tovid] Video send completed');
       } catch (error) {
+        console.error('[tovid] Failed while ' + stage + ':', error);
         const reason = /decrypt|media.?key|expired|not found|download|directPath/i.test(String(error.message))
-          ? 'Could not download that sticker. Try sending it again.'
+          ? 'Could not download that sticker. Send it again and retry.'
           : String(error.message || 'Unknown error').slice(0, 180);
         await sock.sendMessage(jid, {
-          text: box('TOVID FAILED', ['❌ ' + reason, '💡 Try another sticker.'])
-        }, { quoted: msg });
+          text: box('TOVID FAILED', ['❌ Failed while ' + stage + '.', reason, '💡 Reply to the sticker again with .tovid.'])
+        }, { quoted: msg }).catch(sendError => {
+          console.error('[tovid] Could not send failure notice:', sendError);
+        });
       }
     }
   });
