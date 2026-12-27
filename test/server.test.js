@@ -30,6 +30,7 @@ async function listen(app) {
 
 test('dashboard auth is protected and survives an application restart', async () => {
   let instance = await listen(createServer());
+  let cookie;
   try {
     const denied = await fetch(instance.baseUrl + '/api/overview');
     assert.equal(denied.status, 401);
@@ -47,7 +48,7 @@ test('dashboard auth is protected and survives an application restart', async ()
       body: JSON.stringify({ username: 'owner-test', password: process.env.ADMIN_PASSWORD })
     });
     assert.equal(login.status, 200);
-    const cookie = login.headers.get('set-cookie')?.split(';')[0];
+    cookie = login.headers.get('set-cookie')?.split(';')[0];
     assert.ok(cookie, 'login should issue a session cookie');
 
     const settings = await fetch(instance.baseUrl + '/api/settings', { headers: { cookie } });
@@ -56,15 +57,20 @@ test('dashboard auth is protected and survives an application restart', async ()
     await instance.close();
   }
 
-  // The same signed session cookie must still be valid after a server restart.
+  // The same signed session cookie must remain valid after an app restart.
   instance = await listen(createServer());
   try {
-    const restored = await fetch(instance.baseUrl + '/api/settings', {
-      headers: { cookie: globalThis.__kingVeedourTestCookie }
-    }).catch(() => null);
-    // The cookie is captured below from the persistent session file to avoid
-    // relying on process-global state across test workers.
-    assert.equal(restored, null);
+    const restored = await fetch(instance.baseUrl + '/api/settings', { headers: { cookie } });
+    assert.equal(restored.status, 200);
+
+    const logout = await fetch(instance.baseUrl + '/api/logout-session', {
+      method: 'POST',
+      headers: { cookie }
+    });
+    assert.equal(logout.status, 200);
+
+    const afterLogout = await fetch(instance.baseUrl + '/api/settings', { headers: { cookie } });
+    assert.equal(afterLogout.status, 401);
   } finally {
     await instance.close();
   }
