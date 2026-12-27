@@ -10,7 +10,7 @@ test('command registry loads and every entry has a handler', () => {
   }
 });
 test('required command families are registered', () => {
-  const expected = ['ping','menu','calc','password','mode','maintenance','disablecmd','enablecmd','warn','warnings','setrules','poll','grouplink','revokelink','blur','rotate','flip','mirror','pixelate','enhance','colorize','crop','caption','palette','qr','weather','define','shorten','translate','news','movie','ai','explain','tts','transcribe','stickertext','toaudio','tomp4','gif','videoinfo','song','autoreactstatus','autoviewstatus','hidetag','ban','unban','antibadword','antispam','antitag','lockdown','clearwarnings'];
+  const expected = ['ping','menu','calc','password','mode','maintenance','disablecmd','enablecmd','warn','warnings','setrules','poll','grouplink','revokelink','blur','rotate','flip','mirror','pixelate','enhance','colorize','crop','caption','palette','qr','weather','define','shorten','translate','news','movie','ai','explain','tts','transcribe','stickertext','toaudio','tomp4','gif','videoinfo','song','autoreactstatus','autoviewstatus','hidetag','ban','unban','antibadword','antispam','antitag','lockdown','clearwarnings','groupstats','leaderboard','antilinkmode','approvedlist','pin','pinmsg','unpin','broadcast'];
   for (const name of expected) assert.ok(commands.registry.has(name), 'missing .' + name);
 });
 test('command listing returns enabled state', () => {
@@ -56,4 +56,17 @@ test('global identity updates propagate to existing sessions', () => {
   assert.equal(store.getSessionSettings(id).ownerNumber, '2348012345678');
   assert.equal(store.getSessionSettings(id).ownerName, 'Test Owner');
   store.removeSession(id);
+});
+test('per-group anti-link allows approved domains and deletes other links', async () => {
+  const store = require('../src/store');
+  const { checkAntilink } = require('../src/commands/group');
+  const jid = 'allowlist-test@g.us';
+  store.getState().groups[jid] = { antilink: true, approvedLinks: ['example.com'] };
+  const deleted = [];
+  const sock = { sessionId: 'antitest01', groupMetadata: async () => ({ participants: [{ id: '2348000000000@s.whatsapp.net', admin: null }] }), sendMessage: async (_jid, payload) => { if (payload.delete) deleted.push(payload.delete); } };
+  const msg = { key: { remoteJid: jid, participant: '2348000000000@s.whatsapp.net', fromMe: false } };
+  assert.equal(await checkAntilink(sock, msg, 'https://example.com/page'), false);
+  assert.equal(await checkAntilink(sock, msg, 'https://not-approved.test/path'), true);
+  assert.equal(deleted.length, 1);
+  delete store.getState().groups[jid];
 });
