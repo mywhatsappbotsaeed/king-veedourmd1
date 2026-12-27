@@ -79,6 +79,21 @@ test('dashboard auth is protected and survives an application restart', async ()
     assert.equal(sessionSettings.welcomeEnabled, true);
     assert.equal(sessionSettings.prefix, '?');
     store.removeSession(sessionId);
+
+    await fetch(instance.baseUrl + '/api/settings', {
+      method: 'POST',
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ maxSessions: 1 })
+    });
+    const capacitySession = 'capacity01';
+    store.addSession(capacitySession, { id: capacitySession });
+    const atCapacity = await fetch(instance.baseUrl + '/api/sessions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ number: '2348012345678' })
+    });
+    assert.equal(atCapacity.status, 429);
+    store.removeSession(capacitySession);
   } finally {
     await instance.close();
   }
