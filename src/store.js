@@ -39,10 +39,11 @@ function load() {
 }
 function save() { try { fs.mkdirSync(path.dirname(DB_FILE), { recursive: true }); fs.writeFileSync(DB_FILE, JSON.stringify(state, null, 2)); } catch (err) { console.error('Failed to save store:', err.message); } }
 function getState() { return state; }
-function updateSettings(patch) { state.settings = { ...state.settings, ...patch }; save(); return state.settings; }
+function updateSettings(patch) { state.settings = { ...state.settings, ...patch }; for (const id of Object.keys(state.sessions || {})) { state.sessionSettings[id] = { ...(state.sessionSettings[id] || defaultSettings()) }; for (const key of ['botName', 'ownerName', 'ownerNumber']) if (Object.prototype.hasOwnProperty.call(patch, key)) state.sessionSettings[id][key] = patch[key]; } save(); return state.settings; }
+function sessionDefaults() { return { ...defaultSettings(), botName: state.settings.botName, ownerName: state.settings.ownerName, ownerNumber: state.settings.ownerNumber }; }
 function getSessionSettings(id) {
-  if (!state.sessionSettings[id]) { state.sessionSettings[id] = defaultSettings(); save(); }
-  return { ...defaultSettings(), ...state.sessionSettings[id] };
+  if (!state.sessionSettings[id]) { state.sessionSettings[id] = sessionDefaults(); save(); }
+  return { ...sessionDefaults(), ...state.sessionSettings[id] };
 }
 function updateSessionSettings(id, patch) {
   if (!state.sessions[id]) throw new Error('Unknown WhatsApp session');
@@ -52,7 +53,7 @@ function log(type, message) { state.logs.unshift({ time: Date.now(), type, messa
 function incCommandCount() { state.stats.commandsExecuted += 1; save(); }
 function setCommandEnabled(name, enabled) { state.commands[name] = { ...(state.commands[name] || {}), enabled }; save(); }
 function isCommandEnabled(name) { const c = state.commands[name]; return !c || c.enabled !== false; }
-function addSession(id, meta) { state.sessions[id] = meta; state.sessionSettings[id] = defaultSettings(); save(); }
+function addSession(id, meta) { state.sessions[id] = meta; state.sessionSettings[id] = sessionDefaults(); save(); }
 function updateSession(id, patch) { state.sessions[id] = { ...(state.sessions[id] || {}), ...patch }; save(); }
 function removeSession(id) { delete state.sessions[id]; delete state.sessionSettings[id]; save(); }
 function listSessions() { return Object.values(state.sessions); }
