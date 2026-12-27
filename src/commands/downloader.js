@@ -4,6 +4,11 @@ const ffmpeg = require('fluent-ffmpeg');
 const { PassThrough } = require('stream');
 const { toMonospace, box } = require('../font');
 
+let ruhendScraper = null;
+try {
+  ruhendScraper = require('ruhend-scraper');
+} catch (_) {}
+
 ffmpeg.setFfmpegPath(ffmpegPath);
 
 function formatViews(views) {
@@ -46,8 +51,10 @@ async function fetchJson(url, options = {}, timeoutMs = 20000) {
         ...(options.headers || {})
       }
     });
+    const raw = await res.text();
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
+    if (raw.trim().startsWith('<')) throw new Error('Endpoint returned HTML instead of JSON');
+    return JSON.parse(raw);
   } finally {
     clearTimeout(timer);
   }
@@ -89,11 +96,24 @@ function convertUrlToMp3Buffer(streamUrl) {
   });
 }
 
+async function downloadViaRuhend(videoUrl) {
+  if (!ruhendScraper || typeof ruhendScraper.ytmp3 !== 'function') {
+    throw new Error('ruhend-scraper not installed');
+  }
+  const data = await ruhendScraper.ytmp3(videoUrl);
+  const link = data?.audio || data?.url || data?.download || data?.result?.url;
+  if (!link) throw new Error('No audio link from ruhend-scraper');
+  return fetchAudioBuffer(link);
+}
+
 async function downloadViaInnertube(videoUrl) {
   const videoId = extractVideoId(videoUrl);
   if (!videoId) throw new Error('Invalid YouTube video ID');
 
-  const data = await fetchJson('https://youtube.com', {
+  const endpoint = new URL('https://www.youtube.com');
+  endpoint.pathname = '/youtubei/v1/player';
+
+  const data = await fetchJson(endpoint.toString(), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -132,6 +152,7 @@ async function downloadViaApis(videoUrl) {
   const endpoints = [
     async () => {
       const u = new URL('https://siputzx.my.id');
+      u.pathname = '/api/d/ytmp3';
       u.searchParams.set('url', videoUrl);
       const data = await fetchJson(u.toString());
       const link = data?.data?.dl || data?.data?.url || data?.result?.downloadUrl || data?.url;
@@ -140,6 +161,7 @@ async function downloadViaApis(videoUrl) {
     },
     async () => {
       const u = new URL('https://giftedtech.web.id');
+      u.pathname = '/api/download/ytmp3';
       u.searchParams.set('apikey', 'gifted');
       u.searchParams.set('url', videoUrl);
       const data = await fetchJson(u.toString());
@@ -149,6 +171,7 @@ async function downloadViaApis(videoUrl) {
     },
     async () => {
       const u = new URL('https://davidcyriltech.my.id');
+      u.pathname = '/download/ytmp3';
       u.searchParams.set('url', videoUrl);
       const data = await fetchJson(u.toString());
       const link = data?.result?.download_url || data?.result?.url || data?.url;
@@ -157,6 +180,7 @@ async function downloadViaApis(videoUrl) {
     },
     async () => {
       const u = new URL('https://ryzendesu.vip');
+      u.pathname = '/api/downloader/ytmp3';
       u.searchParams.set('url', videoUrl);
       const data = await fetchJson(u.toString());
       const link = data?.url || data?.data?.url;
@@ -181,15 +205,25 @@ async function searchAndDownload(query) {
   if (!results.length) throw new Error('No results found for that search.');
   const info = results[0];
 
-  let buffer;
-  try {
-    buffer = await downloadViaInnertube(info.url);
-  } catch (innertubeErr) {
+  const strategies = [
+    () => downloadViaRuhend(info.url),
+    () => downloadViaApis(info.url),
+    () => downloadViaInnertube(info.url)
+  ];
+
+  let buffer = null;
+  const errors = [];
+  for (const run of strategies) {
     try {
-      buffer = await downloadViaApis(info.url);
-    } catch (apiErr) {
-      throw new Error(`Could not fetch MP3 (${innertubeErr.message} / ${apiErr.message}).`);
+      buffer = await run();
+      if (buffer) break;
+    } catch (err) {
+      errors.push(err.message);
     }
+  }
+
+  if (!buffer) {
+    throw new Error(`Could not fetch MP3 (${errors.slice(-2).join(' | ')}).`);
   }
 
   const thumbs = Array.isArray(info.thumbnails) ? info.thumbnails : [];
