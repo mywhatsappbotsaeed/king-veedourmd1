@@ -44,11 +44,15 @@ number with its live status, and lets you log out or fully remove any of them.
 - Live overview: how many numbers are connected, uptime, command counts, memory/CPU — all real
 - WhatsApp pairing page (public — phone-number pairing code, no QR, supports multiple numbers)
 - WhatsApp Connections page (owner-only): every paired number, its status, log out / remove
-- Command manager (command availability is shared; automation preferences are private to each WhatsApp session)
+- Command manager with per-command role permissions and per-user cooldown policies.
+- User access manager: member/admin/premium roles, premium expiry, bans and account notes.
+- Group manager: group rules, anti-link, anti-spam, anti-tag, blocked-word filters, approved domains, media lock and slow mode.
+- AI & integrations: configure the OpenAI model and securely store an OpenAI key encrypted at rest; view whether optional LibreTranslate, NewsAPI, TMDB and ScreenshotOne integrations are configured.
+- Security centre: configurable login/pairing rate limits, session capacity and audit trail.
+- Built-in module inventory showing command categories and enabled command counts. Arbitrary third-party packages are not installed from the dashboard.
 - Settings (bot identity, menu picture upload, and configurable session capacity from 1–500). Automation toggles are controlled inside each WhatsApp session.
-- Logs (connections, pairing, commands run, errors)
-- Backup/restore (downloads/restores your settings as JSON — WhatsApp sessions are
-  never included in this file, on purpose — re-pair each number separately after a restore)
+- Logs (connections, pairing, commands run, errors and administrative changes).
+- Backup/restore (downloads/restores bot configuration and user/group/command policies as JSON; encrypted integration secrets are intentionally excluded from backups and preserved locally during restore. WhatsApp sessions are never included — re-pair each number separately after a restore).
 
 ---
 
@@ -113,6 +117,12 @@ git push -u origin main
   bot, not something a dashboard setting can turn off.
 - I can't click through Railway's UI for you from here, but every step above is exact
   and in order — ping me if any step errors and I'll help you fix it.
+
+
+
+### Advanced admin controls
+
+The owner dashboard also supports user roles and bans, premium access windows, command role policies and cooldowns, per-group moderation settings, security rate limits, audit history, and a built-in module/integration inventory. Owner-only commands remain protected by the bot's owner-number checks regardless of role settings. OpenAI keys entered in the dashboard are encrypted with AES-256-GCM using the configured `SESSION_SECRET`; never change that secret after storing a key unless you first move or re-enter the integration key. Secret values are never returned to the browser and are excluded from configuration backups. Other provider credentials remain environment variables.
 
 ## Adding more commands
 
