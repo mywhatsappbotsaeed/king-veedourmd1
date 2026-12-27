@@ -3,6 +3,18 @@ const { isOwner } = require('./general');
 const { box } = require('../font');
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const send = (s,m,t,lines) => s.sendMessage(m.key.remoteJid,{text:box(t,lines)},{quoted:m});
+function calculate(input){
+  const source=String(input||'').replace(/\\s+/g,'');
+  if(!source||source.length>200) throw new Error('Invalid expression');
+  const tokens=source.match(/(?:\\d+(?:\\.\\d*)?|\\.\\d+)|[()+*/%\\-]/g)||[];
+  if(tokens.join('')!==source) throw new Error('Invalid token');
+  let i=0;
+  function atom(){const t=tokens[i++];if(t==='+')return atom();if(t==='-')return -atom();if(t==='('){const v=expr();if(tokens[i++]!==')')throw new Error('Missing close parenthesis');return v;}if(t===undefined||! /^(?:\\d+(?:\\.\\d*)?|\\.\\d+)$/.test(t))throw new Error('Number expected');return Number(t);}
+  function term(){let v=atom();while(['*','/','%'].includes(tokens[i])){const op=tokens[i++],n=atom();v=op==='*'?v*n:op==='/'?v/n:v%n;}return v;}
+  function expr(){let v=term();while(['+','-'].includes(tokens[i])){const op=tokens[i++],n=term();v=op==='+'?v+n:v-n;}return v;}
+  const result=expr();if(i!==tokens.length||!Number.isFinite(result))throw new Error('Invalid result');return result;
+}
+
 function register(reg) {
   const add = (name, category, description, handler) => reg(name,{category,description,handler});
   add('time','INFO','Show the current time',(s,m)=>send(s,m,'TIME',[new Date().toLocaleTimeString()]));
@@ -16,7 +28,7 @@ function register(reg) {
   add('capitalizefirst','TEXT','Capitalize the first character',(s,m,a,t)=>send(s,m,'TEXT',[t?t.charAt(0).toUpperCase()+t.slice(1):'Usage: .capitalizefirst <text>']));
   add('uncapitalize','TEXT','Convert text to lowercase',(s,m,a,t)=>send(s,m,'TEXT',[t?t.toLowerCase():'Usage: .uncapitalize <text>']));
   add('reverse','TEXT','Reverse supplied text',(s,m,a,t)=>send(s,m,'REVERSED',[t?[...t].reverse().join(''):'Usage: .reverse <text>']));
-  add('count','TEXT','Count characters and words',(s,m,a,t)=>send(s,m,'TEXT STATS',['Characters: '+t.length,'Words: '+(t.trim()?t.trim().split(/\\s+/).length:0)]));
+  add('count','TEXT','Count characters and words',(s,m,a,t)=>send(s,m,'TEXT STATS',['Characters: '+t.length,'Words: '+(t.trim()?t.trim().split(/\s+/).length:0)]));
   add('coinflip','FUN','Flip a coin',(s,m)=>send(s,m,'COIN FLIP',[pick(['Heads 🪙','Tails 🪙'])]));
   add('dice','FUN','Roll a six-sided die',(s,m)=>send(s,m,'DICE',['You rolled: '+(1+Math.floor(Math.random()*6))]));
   add('eightball','FUN','Ask the magic eight ball',(s,m,a,t)=>send(s,m,'8 BALL',[t?pick(['Yes.','No.','Definitely.','Ask again later.','It is uncertain.']):'Ask a question after .eightball']));
