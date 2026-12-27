@@ -48,11 +48,10 @@ const TITLE_EMOJI = {
 
 function formatText(input) {
   // Preserve clickable links while applying the bot's established Unicode font.
-  return String(input).split(/(https?:\\/\\/[^\\s]+|www\\.[^\\s]+)/g)
-    .map((part) => /^(https?:\\/\\/|www\\.)/i.test(part) ? part : toMonospace(part))
+  return String(input).split(/(https?:\/\/[^\s]+|www\.[^\s]+)/g)
+    .map((part) => /^(https?:\/\/|www\.)/i.test(part) ? part : toMonospace(part))
     .join('');
 }
-
 function box(title, lines) {
   const emoji = TITLE_EMOJI[String(title).toUpperCase()] || '✨';
   let out = `╭┈〔 ${emoji} *${toMonospace(title)}* 〕\n`;
@@ -60,7 +59,8 @@ function box(title, lines) {
   for (const line of lines) {
     // A line already starting with '→' is a sub-header (like Squichy's
     // "→ `CATEGORY`" rows) and gets two spaces instead of the ➣ bullet.
-    out += line.startsWith('→') ? `┃𖤍│  ${line}\n` : `┃𖤍│➣ ${line}\n`;
+    const styledLine = formatText(line);
+    out += styledLine.startsWith('→') ? `┃𖤍│  ${styledLine}\n` : `┃𖤍│➣ ${styledLine}\n`;
   }
   out += `┆𖤍╰────↯\n`;
   out += `╰┄┄┄┄┄┄┄┄┄┄┄┄┄〩`;
