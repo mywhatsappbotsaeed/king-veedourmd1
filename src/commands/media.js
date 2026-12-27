@@ -71,28 +71,34 @@ function register(register) {
 
   register('vv', {
     category: 'MEDIA',
-    description: 'Reveal a replied view-once photo/video',
+    description: 'Reveal a replied view-once photo, video, or voice note',
     handler: async (sock, msg) => {
       const jid = msg.key.remoteJid;
       const quoted = getQuoted(msg);
       if (!quoted) {
         return sock.sendMessage(jid, {
-          text: box('USAGE', ['Reply directly to a view-once photo or video with .vv'])
+          text: box('USAGE', ['Reply directly to a view-once photo, video, or voice note with .vv'])
         }, { quoted: msg });
       }
 
       const inner = unwrapMessage(quoted.message);
       const image = inner?.imageMessage;
       const video = inner?.videoMessage;
-      if (!image && !video) {
+      const audio = inner?.audioMessage;
+      if (!image && !video && !audio) {
         return sock.sendMessage(jid, {
-          text: box('ERROR', ['The replied message is not a supported view-once photo or video.'])
+          text: box('ERROR', ['The replied message is not a supported view-once photo, video, or voice note.'])
         }, { quoted: msg });
       }
 
       try {
-        const target = { key: quoted.key, message: inner };
-        const buffer = await downloadMediaMessage(target, 'buffer', {});
+        let buffer;
+        try {
+          buffer = await downloadMediaMessage(quoted, 'buffer', {});
+        } catch {
+          buffer = await downloadMediaMessage({ key: quoted.key, message: inner }, 'buffer', {});
+        }
+
         if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
           throw new Error('WhatsApp returned an empty media file.');
         }
@@ -110,13 +116,22 @@ function register(register) {
           await sock.sendMessage(jid, {
             image: buffer,
             mimetype: image.mimetype || 'image/jpeg',
-            caption
+            caption,
+            viewOnce: false
           }, { quoted: msg });
-        } else {
+        } else if (video) {
           await sock.sendMessage(jid, {
             video: buffer,
             mimetype: video.mimetype || 'video/mp4',
-            caption
+            caption,
+            viewOnce: false
+          }, { quoted: msg });
+        } else {
+          await sock.sendMessage(jid, {
+            audio: buffer,
+            mimetype: audio.mimetype || 'audio/ogg; codecs=opus',
+            ptt: Boolean(audio.ptt),
+            viewOnce: false
           }, { quoted: msg });
         }
       } catch (error) {
