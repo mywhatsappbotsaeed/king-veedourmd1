@@ -99,8 +99,6 @@ async function startSession(sessionId) {
   rt.state = 'CONNECTING';
   rt.transportReady = false;
 
-  // Try Android companion identity first for view-once support; automatically fall back
-  // to macOS Chrome if pairing-code registration ever rejects Android with HTTP 400.
   const desktopPreset =
     typeof Browsers?.macOS === 'function'
       ? Browsers.macOS('Chrome')
@@ -273,14 +271,17 @@ async function requestPairingCode(sessionId, phoneNumber) {
     try {
       return await attemptPairing();
     } catch (err) {
-      // If WhatsApp rejected Android companion pairing with 400, automatically retry with macOS Chrome
-      if (!rt.useDesktopFallback && /400|bad request|not acceptable/i.test(String(err?.message || ''))) {
-        store.log('pairing', 'Android companion pairing rejected; retrying with canonical macOS Chrome preset...');
+      const statusCode = err?.output?.statusCode;
+      const isBadRequest = statusCode === 400 || /400|bad[\s_-]*request|not acceptable/i.test(String(err?.message || ''));
+      if (!rt.useDesktopFallback && isBadRequest) {
+        store.log('pairing', 'Android companion pairing returned bad-request; retrying with canonical macOS Chrome preset...');
         rt.useDesktopFallback = true;
         rt.pairingCodeIssued = false;
         rt.transportReady = false;
+        rt.state = 'DISCONNECTED';
         try { rt.sock?.end?.(); } catch (_) {}
         rt.sock = null;
+        try { fs.rmSync(authDirFor(sessionId), { recursive: true, force: true }); } catch (_) {}
         await startSession(sessionId);
         return await attemptPairing();
       }
