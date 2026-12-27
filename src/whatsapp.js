@@ -78,7 +78,6 @@ function register(register) {
         }, { quoted: msg });
       }
 
-      // Pull full original message from sock.msgCache so url & directPath are intact
       const cached = sock.msgCache?.get(quoted.key.id);
       const fullQuoted = cached?.message ? cached : quoted;
 
