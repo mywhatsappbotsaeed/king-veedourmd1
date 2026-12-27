@@ -97,6 +97,32 @@ async function makeImageSticker(buffer) {
     .toBuffer();
 }
 
+async function makeVideoFromSticker(buffer) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'king-tovid-'));
+  const input = path.join(dir, 'input.webp');
+  const output = path.join(dir, 'output.mp4');
+  try {
+    await fs.writeFile(input, buffer);
+    await runFfmpeg([
+      '-hide_banner', '-loglevel', 'error', '-y',
+      '-stream_loop', '-1', '-i', input,
+      '-t', '5',
+      '-an',
+      '-vf', 'fps=24,scale=720:720:force_original_aspect_ratio=decrease,pad=720:720:(ow-iw)/2:(oh-ih)/2:color=black,format=yuv420p',
+      '-c:v', 'libx264',
+      '-preset', 'veryfast',
+      '-crf', '25',
+      '-movflags', '+faststart',
+      output
+    ]);
+    const result = await fs.readFile(output);
+    if (!result.length) throw new Error('The converted video is empty.');
+    return result;
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 function register(register) {
   register('sticker', {
     category: 'MEDIA',
@@ -147,6 +173,51 @@ function register(register) {
           : String(error.message || 'Unknown error').slice(0, 180);
         await sock.sendMessage(jid, {
           text: box('STICKER FAILED', ['❌ ' + reason, '💡 Try another image or a shorter video.'])
+        }, { quoted: msg });
+      }
+    }
+  });
+
+
+  register('tovid', {
+    category: 'MEDIA',
+    description: 'Convert a replied static or animated sticker into an MP4 video',
+    handler: async (sock, msg) => {
+      const jid = msg.key.remoteJid;
+      const root = unwrapMessage(msg.message) || msg.message;
+      const direct = root?.stickerMessage ? { key: msg.key, message: root } : getQuoted(msg);
+      const target = direct && unwrapMessage(direct.message)?.stickerMessage ? direct : null;
+      if (!target) {
+        return sock.sendMessage(jid, {
+          text: box('TOVID USAGE', ['🎞️ Reply to a sticker with .tovid', '📹 Converts it into an MP4 video.'])
+        }, { quoted: msg });
+      }
+
+      try {
+        const buffer = await downloadMediaMessage(target, 'buffer', {}, {
+          logger: sock.logger,
+          reuploadRequest: sock.updateMediaMessage
+        });
+        if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+          throw new Error('WhatsApp returned an empty sticker file.');
+        }
+        if (buffer.length > MAX_STICKER_INPUT) {
+          throw new Error('This sticker is larger than the 15 MB input limit.');
+        }
+
+        const video = await makeVideoFromSticker(buffer);
+        await sock.sendMessage(jid, {
+          video,
+          mimetype: 'video/mp4',
+          fileName: 'sticker.mp4',
+          caption: box('STICKER TO VIDEO', ['✅ Converted successfully.'])
+        }, { quoted: msg });
+      } catch (error) {
+        const reason = /decrypt|media.?key|expired|not found|download|directPath/i.test(String(error.message))
+          ? 'Could not download that sticker. Try sending it again.'
+          : String(error.message || 'Unknown error').slice(0, 180);
+        await sock.sendMessage(jid, {
+          text: box('TOVID FAILED', ['❌ ' + reason, '💡 Try another sticker.'])
         }, { quoted: msg });
       }
     }
