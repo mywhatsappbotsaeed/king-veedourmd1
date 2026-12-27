@@ -70,6 +70,9 @@ async function handleMessage(sock, msg, sessionId) {
   if ((settings.mode || 'private') === 'private' && !isOwner(msg, sock)) return;
   const prefix = settings.prefix || '.';
 
+  const filtered = await groupTools.checkGroupFilters(sock, msg, text).catch(() => false);
+  if (filtered) return;
+
   const wasRemoved = await checkAntilink(sock, msg, text).catch(() => false);
   if (wasRemoved) return;
 
