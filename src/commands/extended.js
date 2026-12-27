@@ -1,0 +1,38 @@
+const store = require('../store');
+const { isOwner } = require('./general');
+const { box } = require('../font');
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const send = (s,m,t,lines) => s.sendMessage(m.key.remoteJid,{text:box(t,lines)},{quoted:m});
+function register(reg) {
+  const add = (name, category, description, handler) => reg(name,{category,description,handler});
+  add('time','INFO','Show the current time',(s,m)=>send(s,m,'TIME',[new Date().toLocaleTimeString()]));
+  add('date','INFO','Show the current date',(s,m)=>send(s,m,'DATE',[new Date().toLocaleDateString()]));
+  add('day','INFO','Show the current weekday',(s,m)=>send(s,m,'DAY',[new Date().toLocaleDateString(undefined,{weekday:'long'})]));
+  add('version','INFO','Show bot version',(s,m)=>send(s,m,'VERSION',[store.getSessionSettings(s.sessionId).version || '5.0.0']));
+  add('systeminfo','INFO','Show runtime information',(s,m)=>send(s,m,'SYSTEM INFO',['Node: '+process.version,'Platform: '+process.platform,'Architecture: '+process.arch]));
+  add('uptimeinfo','INFO','Show process uptime',(s,m)=>{const n=Math.floor(process.uptime());return send(s,m,'UPTIME',[Math.floor(n/3600)+'h '+Math.floor(n%3600/60)+'m '+n%60+'s']);});
+  add('listcommands','INFO','List all registered commands',(s,m)=>{const all=require('./index').listCommands();return send(s,m,'COMMANDS',['Registered: '+all.length,all.map(c=>'.'+c.name).join('  ')]);});
+  add('upper','TEXT','Convert text to uppercase',(s,m,a,t)=>send(s,m,'UPPER',[t?t.toUpperCase():'Usage: .upper <text>']));
+  add('capitalizefirst','TEXT','Capitalize the first character',(s,m,a,t)=>send(s,m,'TEXT',[t?t.charAt(0).toUpperCase()+t.slice(1):'Usage: .capitalizefirst <text>']));
+  add('uncapitalize','TEXT','Convert text to lowercase',(s,m,a,t)=>send(s,m,'TEXT',[t?t.toLowerCase():'Usage: .uncapitalize <text>']));
+  add('reverse','TEXT','Reverse supplied text',(s,m,a,t)=>send(s,m,'REVERSED',[t?[...t].reverse().join(''):'Usage: .reverse <text>']));
+  add('count','TEXT','Count characters and words',(s,m,a,t)=>send(s,m,'TEXT STATS',['Characters: '+t.length,'Words: '+(t.trim()?t.trim().split(/\\s+/).length:0)]));
+  add('coinflip','FUN','Flip a coin',(s,m)=>send(s,m,'COIN FLIP',[pick(['Heads 🪙','Tails 🪙'])]));
+  add('dice','FUN','Roll a six-sided die',(s,m)=>send(s,m,'DICE',['You rolled: '+(1+Math.floor(Math.random()*6))]));
+  add('eightball','FUN','Ask the magic eight ball',(s,m,a,t)=>send(s,m,'8 BALL',[t?pick(['Yes.','No.','Definitely.','Ask again later.','It is uncertain.']):'Ask a question after .eightball']));
+  add('choose','FUN','Choose randomly from options',(s,m,a,t)=>send(s,m,'CHOICE',[t?pick(t.split('|').map(x=>x.trim()).filter(Boolean)):'Usage: .choose option 1 | option 2']));
+  add('random','FUN','Generate a random number',(s,m,a)=>{const min=Number(a[0]||1),max=Number(a[1]||100);if(!Number.isInteger(min)||!Number.isInteger(max)||max<min||max-min>1000000)return send(s,m,'USAGE',['.random [min] [max]']);return send(s,m,'RANDOM',[String(Math.floor(Math.random()*(max-min+1))+min)]);});
+  add('truth','FUN','Get a truth question',(s,m)=>send(s,m,'TRUTH',[pick(['What is one thing you have never told anyone?','What is your biggest fear?','What is your most embarrassing moment?'])]));
+  add('dare','FUN','Get a harmless dare',(s,m)=>send(s,m,'DARE',[pick(['Do your best dance for 20 seconds.','Say three nice things about someone here.','Speak in a funny accent for one minute.'])]));
+  add('joke','FUN','Tell a clean joke',(s,m)=>send(s,m,'JOKE',[pick(['Why did the computer get cold? It left its Windows open.','Why was the maths book sad? It had too many problems.','What do you call a sleeping bull? A bulldozer.'])]));
+  add('motivate','FUN','Share a motivational message',(s,m)=>send(s,m,'MOTIVATION',[pick(['Small progress is still progress. Keep going.','Your next step matters more than yesterday’s setback.','Stay consistent; results take time.'])]));
+  add('fact','FUN','Share a general knowledge fact',(s,m)=>send(s,m,'FACT',[pick(['Octopuses have three hearts.','A day on Venus is longer than its year.','Honey can remain stable for a very long time when properly stored.'])]));
+  add('emoji','FUN','Send a random emoji',(s,m)=>send(s,m,'EMOJI',[pick(['😀','😂','🔥','💯','🌟','🚀','💙','🎉'])]));
+  add('calc','TOOLS','Calculate basic arithmetic',(s,m,a,t)=>{if(!t||!/^[\\d\\s()+\\-*/%.]+$/.test(t))return send(s,m,'USAGE',['.calc <arithmetic expression>']);try{const value=Function('"use strict";return ('+t+')')();if(!Number.isFinite(value))throw Error();return send(s,m,'CALCULATOR',[String(value)]);}catch(_){return send(s,m,'ERROR',['Invalid arithmetic expression.']);}});
+  add('password','TOOLS','Generate a random password (owner only)',(s,m,a)=>{if(!isOwner(m,s))return send(s,m,'DENIED',['OWNER ONLY']);const n=Math.max(12,Math.min(Number(a[0])||20,64)),chars='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*';let out='';for(let i=0;i<n;i++)out+=chars[Math.floor(Math.random()*chars.length)];return send(s,m,'PASSWORD',[out,'Keep it private and do not reuse it.']);});
+  add('mode','OWNER','Set private or public mode (owner only)',(s,m,a)=>{if(!isOwner(m,s))return send(s,m,'DENIED',['OWNER ONLY']);const mode=(a[0]||'').toLowerCase();if(!['public','private'].includes(mode))return send(s,m,'USAGE',['.mode public|private']);store.updateSessionSettings(s.sessionId,{mode});return send(s,m,'MODE',['Mode set to '+mode+'.']);});
+  add('maintenance','OWNER','Toggle maintenance flag (owner only)',(s,m,a)=>{if(!isOwner(m,s))return send(s,m,'DENIED',['OWNER ONLY']);const v=(a[0]||'').toLowerCase();if(!['on','off'].includes(v))return send(s,m,'USAGE',['.maintenance on|off']);store.updateSessionSettings(s.sessionId,{maintenance:v==='on'});return send(s,m,'MAINTENANCE',['Maintenance '+v+'.']);});
+  add('disablecmd','OWNER','Disable a registered command (owner only)',(s,m,a)=>{if(!isOwner(m,s))return send(s,m,'DENIED',['OWNER ONLY']);const n=(a[0]||'').toLowerCase();if(!require('./index').registry.has(n))return send(s,m,'ERROR',['Unknown command.']);store.setCommandEnabled(n,false);return send(s,m,'SUCCESS',['.'+n+' disabled.']);});
+  add('enablecmd','OWNER','Enable a registered command (owner only)',(s,m,a)=>{if(!isOwner(m,s))return send(s,m,'DENIED',['OWNER ONLY']);const n=(a[0]||'').toLowerCase();if(!require('./index').registry.has(n))return send(s,m,'ERROR',['Unknown command.']);store.setCommandEnabled(n,true);return send(s,m,'SUCCESS',['.'+n+' enabled.']);});
+}
+module.exports={register};
