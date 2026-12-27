@@ -99,3 +99,47 @@ test('all 24 original King Veedour commands remain registered', () => {
     assert.equal(typeof commands.registry.get(name).handler, 'function', 'original command has no handler: .' + name);
   }
 });
+
+
+test('user bans, command roles and cooldown policies are enforced', async () => {
+  const store = require('../src/store');
+  const { handleMessage } = require('../src/commands');
+  const sessionId = 'policytest1';
+  const userId = '2348012345678@s.whatsapp.net';
+  store.addSession(sessionId, { id: sessionId });
+  store.updateSessionSettings(sessionId, { mode: 'public', ownerNumber: '2348099999999' });
+  const sent = [];
+  const sock = {
+    sessionId,
+    user: { id: '2348099999999:1@s.whatsapp.net' },
+    sendMessage: async (_jid, payload) => { sent.push(payload); return { key: { id: 'sent' } }; },
+    readMessages: async () => {},
+    sendPresenceUpdate: async () => {}
+  };
+  const msg = { key: { remoteJid: userId, participant: userId, fromMe: false }, message: { conversation: '.ping' } };
+  try {
+    store.updateUserProfile(userId, { banned: true });
+    await handleMessage(sock, msg, sessionId);
+    assert.equal(sent.length, 0, 'banned users must not trigger commands or auto-features');
+
+    store.updateUserProfile(userId, { banned: false, role: 'member' });
+    store.updateCommandPolicy('ping', { allowedRoles: ['premium'], cooldownSeconds: 0 });
+    await handleMessage(sock, msg, sessionId);
+    assert.ok(sent.some(x => String(x.text || '').includes('ACCESS DENIED')));
+
+    sent.length = 0;
+    store.updateUserProfile(userId, { role: 'premium' });
+    store.updateCommandPolicy('ping', { allowedRoles: ['premium'], cooldownSeconds: 30 });
+    await handleMessage(sock, msg, sessionId);
+    assert.ok(sent.some(x => String(x.text || '').includes('PONG')));
+
+    sent.length = 0;
+    await handleMessage(sock, msg, sessionId);
+    assert.ok(sent.some(x => String(x.text || '').includes('COOLDOWN')));
+  } finally {
+    store.removeSession(sessionId);
+    delete store.getState().users[userId];
+    delete store.getState().commandPolicies.ping;
+    store.save();
+  }
+});
