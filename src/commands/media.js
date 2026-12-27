@@ -78,14 +78,8 @@ function register(register) {
         }, { quoted: msg });
       }
 
-      let fullQuoted = quoted;
-      const store = sock.store || global.store;
-      if (store && typeof store.loadMessage === 'function') {
-        try {
-          const cached = await store.loadMessage(jid, quoted.key.id);
-          if (cached && cached.message) fullQuoted = cached;
-        } catch (e) {}
-      }
+      const cached = sock.msgCache?.get(quoted.key.id);
+      const fullQuoted = cached?.message ? cached : quoted;
 
       const inner = unwrapMessage(fullQuoted.message) || unwrapMessage(quoted.message);
       const image = inner?.imageMessage;
@@ -97,18 +91,9 @@ function register(register) {
         }, { quoted: msg });
       }
 
-      const mediaObj = image || video || audio;
-      if (!mediaObj.url && !mediaObj.directPath) {
-        return sock.sendMessage(jid, {
-          text: box('VV FAILED', [
-            'WhatsApp stripped the media link (already opened or not cached in bot store).',
-            '📌 Reply .vv before opening the view-once on your phone.'
-          ])
-        }, { quoted: msg });
-      }
-
       try {
-        const buffer = await downloadMediaMessage(fullQuoted, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage });
+        const target = { key: fullQuoted.key, message: inner };
+        const buffer = await downloadMediaMessage(target, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage });
         if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
           throw new Error('WhatsApp returned an empty media file.');
         }
@@ -146,7 +131,7 @@ function register(register) {
         }
       } catch (error) {
         const reason = /decrypt|media.?key|expired|not found|download|directPath/i.test(error.message)
-          ? 'WhatsApp could not download this media. Make sure it has not been opened yet.'
+          ? 'WhatsApp could not download this media. Make sure it arrived while the bot was online and has not expired.'
           : 'Could not process this media: ' + String(error.message || 'unknown error').slice(0, 180);
         await sock.sendMessage(jid, {
           text: box('VV FAILED', [reason, '📌 Ask the sender to share it as a normal photo or video if needed.'])
