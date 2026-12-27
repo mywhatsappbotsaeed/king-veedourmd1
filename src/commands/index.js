@@ -116,10 +116,10 @@ function looksLikeBugPayload(msg, text) {
   const raw = typeof text === 'string' ? text : '';
   // High-confidence malformed-message indicators only; ordinary links, media,
   // and normal long conversations are deliberately not treated as bugs.
-  const formatChars = (raw.match(/[\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff]/g) || []).length;
+  const formatChars = (raw.match(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g) || []).length;
   if (raw.length >= 12000) return true;
   if (formatChars >= 80 && formatChars / Math.max(raw.length, 1) > 0.12) return true;
-  if (/(.)\\1{1999,}/u.test(raw)) return true;
+  if (/(.)\1{1999,}/u.test(raw)) return true;
 
   const serialized = (() => { try { return JSON.stringify(msg.message); } catch (_) { return ''; } })();
   if (serialized.length >= 250000) return true;
