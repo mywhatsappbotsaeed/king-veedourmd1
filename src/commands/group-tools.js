@@ -73,14 +73,15 @@ const rateBuckets=new Map();
 async function checkGroupFilters(sock,msg,text){
  const jid=msg.key.remoteJid;if(!group(jid)||msg.key.fromMe)return false;
  const sender=msg.key.participant||'';const g=store.getState().groups[jid]||{};
+ const privileged=isOwner(msg,sock)||(await admin(sock,jid,sender).catch(()=>false));
  if(g.banned&&Object.keys(g.banned).some(id=>normalizeJid(id)===normalizeJid(sender))){await sock.sendMessage(jid,{delete:msg.key}).catch(()=>{});return true;}
  if(g.antibadword&&(g.badwords||[]).some(w=>w&&String(text).toLowerCase().includes(w))){await sock.sendMessage(jid,{delete:msg.key}).catch(()=>{});return true;}
  const media=['imageMessage','videoMessage','audioMessage','documentMessage','stickerMessage'].some(k=>!!msg.message?.[k]);
- if(g.lockMedia&&media){await sock.sendMessage(jid,{delete:msg.key}).catch(()=>{});return true;}
+ if(g.lockMedia&&media&&!privileged){await sock.sendMessage(jid,{delete:msg.key}).catch(()=>{});return true;}
  const mentions=msg.message?.extendedTextMessage?.contextInfo?.mentionedJid||[];
- if(g.antitag&&mentions.length>=5){await sock.sendMessage(jid,{delete:msg.key}).catch(()=>{});return true;}
- if(g.slowmode){const now=Date.now(),key='slow|'+jid+'|'+sender,last=rateBuckets.get(key)||0;if(now-last<g.slowmode*1000){await sock.sendMessage(jid,{delete:msg.key}).catch(()=>{});return true;}rateBuckets.set(key,now);}
- if(g.antispam){const now=Date.now(),key=jid+'|'+sender,arr=(rateBuckets.get(key)||[]).filter(t=>now-t<10000);arr.push(now);rateBuckets.set(key,arr);if(arr.length>(g.antispamLimit||6)){await sock.sendMessage(jid,{delete:msg.key}).catch(()=>{});return true;}}
+ if(g.antitag&&mentions.length>=5&&!privileged){await sock.sendMessage(jid,{delete:msg.key}).catch(()=>{});return true;}
+ if(g.slowmode&&!privileged){const now=Date.now(),key='slow|'+jid+'|'+sender,last=rateBuckets.get(key)||0;if(now-last<g.slowmode*1000){await sock.sendMessage(jid,{delete:msg.key}).catch(()=>{});return true;}rateBuckets.set(key,now);}
+ if(g.antispam&&!privileged){const now=Date.now(),key=jid+'|'+sender,arr=(rateBuckets.get(key)||[]).filter(t=>now-t<10000);arr.push(now);rateBuckets.set(key,arr);if(arr.length>(g.antispamLimit||6)){await sock.sendMessage(jid,{delete:msg.key}).catch(()=>{});return true;}}
  return false;
 }
 module.exports={register,checkGroupFilters};
