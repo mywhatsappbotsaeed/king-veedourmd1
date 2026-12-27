@@ -20,9 +20,16 @@ const VV_CACHE_FILE = path.join(__dirname, '..', 'data', 'vv-cache.json');
 const runtime = new Map();
 const msgCache = new Map();
 
+function bufferReviver(_key, value) {
+  if (value && typeof value === 'object' && value.type === 'Buffer' && Array.isArray(value.data)) {
+    return Buffer.from(value.data);
+  }
+  return value;
+}
+
 try {
   if (fs.existsSync(VV_CACHE_FILE)) {
-    const saved = JSON.parse(fs.readFileSync(VV_CACHE_FILE, 'utf8'));
+    const saved = JSON.parse(fs.readFileSync(VV_CACHE_FILE, 'utf8'), bufferReviver);
     for (const [k, v] of Object.entries(saved)) msgCache.set(k, v);
   }
 } catch (_) {}
@@ -63,7 +70,8 @@ function getRuntime(sessionId) {
       transportReady: false,
       credsSavePromise: Promise.resolve(),
       pairingPromise: null,
-      pairingCodeIssued: false
+      pairingCodeIssued: false,
+      useDesktopFallback: false
     });
   }
   return runtime.get(sessionId);
@@ -91,12 +99,19 @@ async function startSession(sessionId) {
   rt.state = 'CONNECTING';
   rt.transportReady = false;
 
-  // Use Baileys' canonical desktop browser identity for pairing-code
-  // registration. WhatsApp can reject non-canonical browser labels with 400.
-  const browserPreset =
+  // Try Android companion identity first for view-once support; automatically fall back
+  // to macOS Chrome if pairing-code registration ever rejects Android with HTTP 400.
+  const desktopPreset =
     typeof Browsers?.macOS === 'function'
       ? Browsers.macOS('Chrome')
       : ['Mac OS', 'Chrome', '131.0.0'];
+
+  const androidPreset =
+    typeof Browsers?.android === 'function'
+      ? Browsers.android('Chrome')
+      : desktopPreset;
+
+  const browserPreset = rt.useDesktopFallback ? desktopPreset : androidPreset;
 
   const sock = makeWASocket({
     version,
@@ -211,8 +226,8 @@ async function requestPairingCode(sessionId, phoneNumber) {
   if (rt.pairingCodeIssued) throw new Error('A pairing code has already been requested for this session. Start a new pairing attempt if it has expired.');
   if (rt.pairingPromise) return rt.pairingPromise;
 
-  const sock = rt.sock;
-  rt.pairingPromise = (async () => {
+  const attemptPairing = async () => {
+    const sock = rt.sock;
     rt.state = 'CONNECTING';
     rt.pendingPairingNumber = cleaned;
     store.log('pairing', 'Waiting for WhatsApp pairing challenge for +' + cleaned + ' (session ' + sessionId + ')');
@@ -252,6 +267,25 @@ async function requestPairingCode(sessionId, phoneNumber) {
     if (typeof code !== 'string' || !code.trim()) throw new Error('WhatsApp did not return a valid pairing code. Please try again.');
     store.log('pairing', 'WhatsApp issued a pairing code for +' + cleaned + ' (session ' + sessionId + ')');
     return code.replace(/\s+/g, '').toUpperCase();
+  };
+
+  rt.pairingPromise = (async () => {
+    try {
+      return await attemptPairing();
+    } catch (err) {
+      // If WhatsApp rejected Android companion pairing with 400, automatically retry with macOS Chrome
+      if (!rt.useDesktopFallback && /400|bad request|not acceptable/i.test(String(err?.message || ''))) {
+        store.log('pairing', 'Android companion pairing rejected; retrying with canonical macOS Chrome preset...');
+        rt.useDesktopFallback = true;
+        rt.pairingCodeIssued = false;
+        rt.transportReady = false;
+        try { rt.sock?.end?.(); } catch (_) {}
+        rt.sock = null;
+        await startSession(sessionId);
+        return await attemptPairing();
+      }
+      throw err;
+    }
   })().catch((err) => {
     rt.pairingCodeIssued = false;
     rt.transportReady = false;
@@ -260,6 +294,7 @@ async function requestPairingCode(sessionId, phoneNumber) {
     store.log('pairing', 'Pairing request failed for +' + cleaned + ' (session ' + sessionId + '): ' + err.message);
     throw err;
   }).finally(() => { rt.pairingPromise = null; });
+
   return rt.pairingPromise;
 }
 
