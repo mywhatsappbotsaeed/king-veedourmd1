@@ -120,8 +120,11 @@
       <div id="aiStatusCards" class="grid"></div>
       <div class="settings-subgroup">
         <h4>OpenAI model</h4>
-        <div class="settings-fields"><label>Model name<input id="aiModelInput" maxlength="80" placeholder="gpt-4o-mini" /></label></div>
-        <div class="settings-actions"><button id="saveAiModel">Save AI model</button><span id="aiModelMsg" class="success-text" role="status"></span></div>
+        <div class="settings-fields">
+          <label>Model name<input id="aiModelInput" maxlength="80" placeholder="gpt-4o-mini" /></label>
+          <label class="wide">OpenAI API key<input id="aiKeyInput" type="password" maxlength="1000" autocomplete="new-password" placeholder="Paste a new key to replace the stored key" /></label>
+        </div>
+        <div class="settings-actions"><button id="saveAiModel">Save AI settings</button><button id="clearAiKey" class="secondary" style="width:auto;">Clear stored key</button><span id="aiModelMsg" class="success-text" role="status"></span></div>
       </div>
       <p class="settings-note">To add or rotate API keys, update the matching environment variable on your hosting service, then restart/redeploy. This dashboard intentionally cannot reveal secret values.</p>
     </section>
