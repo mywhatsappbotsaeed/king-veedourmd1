@@ -141,9 +141,8 @@ test('user bans, command roles and cooldown policies are enforced', async () => 
     assert.match(pingReply.text, /\d+\.\d{2} ms/);
     assert.match(pingReply.text, /VERY FAST|FAST|GOOD|FAIR|SLOW/);
     assert.match(pingReply.text, /\d+h \d+m \d+s/);
-    assert.match(pingReply.text, /🤖 King Veedour MD/);
-    assert.match(pingReply.text, /📖 DETAILS: Show bot response latency/);
-    assert.match(pingReply.text, /🧩 COMMAND: \.ping/);
+    assert.ok(pingReply.text.includes('🤖 ' + toMonospace('King Veedour MD')));
+    assert.doesNotMatch(pingReply.text, /📖 DETAILS:|🧩 COMMAND:|🗂️ CATEGORY:/);
 
     sent.length = 0;
     await handleMessage(sock, msg, sessionId);
