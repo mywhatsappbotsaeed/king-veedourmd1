@@ -10,7 +10,7 @@ test('command registry loads and every entry has a handler', () => {
   }
 });
 test('required command families are registered', () => {
-  const expected = ['ping','menu','calc','password','mode','maintenance','disablecmd','enablecmd','warn','warnings','setrules','poll','grouplink','revokelink','blur','rotate','flip','mirror','pixelate','enhance','colorize','crop','caption','palette','qr'];
+  const expected = ['ping','menu','calc','password','mode','maintenance','disablecmd','enablecmd','warn','warnings','setrules','poll','grouplink','revokelink','blur','rotate','flip','mirror','pixelate','enhance','colorize','crop','caption','palette','qr','weather','define','shorten','translate','news','movie','ai','explain','tts','transcribe','stickertext','toaudio','tomp4','gif','videoinfo','song','autoreactstatus','autoviewstatus','hidetag','ban','unban','antibadword','antispam','antitag','lockdown','clearwarnings'];
   for (const name of expected) assert.ok(commands.registry.has(name), 'missing .' + name);
 });
 test('command listing returns enabled state', () => {
@@ -34,5 +34,26 @@ test('configured owner number is recognized without granting unrelated users acc
   const sock = { sessionId: id, user: { id: '2348099999999:4@s.whatsapp.net' } };
   assert.equal(isOwner({ key: { remoteJid: '2348012345678@s.whatsapp.net', participant: '2348012345678@s.whatsapp.net', fromMe: false } }, sock), true);
   assert.equal(isOwner({ key: { remoteJid: '2348077777777@s.whatsapp.net', participant: '2348077777777@s.whatsapp.net', fromMe: false } }, sock), false);
+  store.removeSession(id);
+});
+test('group bad-word filter removes messages containing configured blocked phrases', async () => {
+  const store = require('../src/store');
+  const { checkGroupFilters } = require('../src/commands/group-tools');
+  const jid = 'test-group@g.us';
+  store.getState().groups[jid] = { antiebadword: true, antibadword: true, badwords: ['blocked phrase'] };
+  let deleted = false;
+  const sock = { sendMessage: async (_jid, payload) => { if (payload.delete) deleted = true; } };
+  const msg = { key: { remoteJid: jid, participant: '2348000000000@s.whatsapp.net', fromMe: false }, message: {} };
+  assert.equal(await checkGroupFilters(sock, msg, 'This contains a blocked phrase'), true);
+  assert.equal(deleted, true);
+  delete store.getState().groups[jid];
+});
+test('global identity updates propagate to existing sessions', () => {
+  const store = require('../src/store');
+  const id = 'globaltest1';
+  store.addSession(id, { id });
+  store.updateSettings({ ownerNumber: '2348012345678', ownerName: 'Test Owner' });
+  assert.equal(store.getSessionSettings(id).ownerNumber, '2348012345678');
+  assert.equal(store.getSessionSettings(id).ownerName, 'Test Owner');
   store.removeSession(id);
 });
