@@ -4,11 +4,6 @@ const ffmpeg = require('fluent-ffmpeg');
 const { PassThrough } = require('stream');
 const { toMonospace, box } = require('../font');
 
-let ruhendScraper = null;
-try {
-  ruhendScraper = require('ruhend-scraper');
-} catch (_) {}
-
 ffmpeg.setFfmpegPath(ffmpegPath);
 
 function formatViews(views) {
@@ -53,7 +48,7 @@ async function fetchJson(url, options = {}, timeoutMs = 20000) {
     });
     const raw = await res.text();
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    if (raw.trim().startsWith('<')) throw new Error('Endpoint returned HTML instead of JSON');
+    if (raw.trim().startsWith('<')) throw new Error('HTML response');
     return JSON.parse(raw);
   } finally {
     clearTimeout(timer);
@@ -70,17 +65,17 @@ async function fetchAudioBuffer(downloadUrl, timeoutMs = 45000) {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
       }
     });
-    if (!res.ok) throw new Error(`Audio download failed (${res.status})`);
+    if (!res.ok) throw new Error(`DL HTTP ${res.status}`);
     const arrayBuf = await res.arrayBuffer();
     const buf = Buffer.from(arrayBuf);
-    if (buf.length < 4096) throw new Error('Received invalid or empty audio file.');
+    if (buf.length < 4096) throw new Error('Empty audio buffer');
     return buf;
   } finally {
     clearTimeout(timer);
   }
 }
 
-function convertUrlToMp3Buffer(streamUrl) {
+function convertUrlToMp3Buffer(streamUrl, userAgent) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     const out = new PassThrough();
@@ -88,53 +83,56 @@ function convertUrlToMp3Buffer(streamUrl) {
     out.on('end', () => resolve(Buffer.concat(chunks)));
     out.on('error', reject);
 
-    ffmpeg(streamUrl)
+    const cmd = ffmpeg(streamUrl);
+    if (userAgent) {
+      cmd.inputOptions(['-user_agent', userAgent]);
+    }
+    cmd
       .audioBitrate(128)
       .format('mp3')
-      .on('error', (e) => reject(new Error(`Audio conversion failed: ${e.message}`)))
+      .on('error', (e) => reject(new Error(`FFmpeg: ${e.message}`)))
       .pipe(out, { end: true });
   });
 }
 
-async function downloadViaRuhend(videoUrl) {
-  if (!ruhendScraper || typeof ruhendScraper.ytmp3 !== 'function') {
-    throw new Error('ruhend-scraper not installed');
-  }
-  const data = await ruhendScraper.ytmp3(videoUrl);
-  const link = data?.audio || data?.url || data?.download || data?.result?.url;
-  if (!link) throw new Error('No audio link from ruhend-scraper');
-  return fetchAudioBuffer(link);
-}
-
-async function downloadViaInnertube(videoUrl) {
+// Strategy 1: YouTube ANDROID_VR Innertube client (does not require poToken)
+async function downloadViaAndroidVr(videoUrl) {
   const videoId = extractVideoId(videoUrl);
-  if (!videoId) throw new Error('Invalid YouTube video ID');
+  if (!videoId) throw new Error('Bad videoId');
 
-  const endpoint = new URL('https://www.youtube.com');
+  const ua = 'com.google.android.apps.youtube.vr.oculus/1.56.21 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip';
+  const endpoint = new URL('https://youtube.com');
   endpoint.pathname = '/youtubei/v1/player';
 
   const data = await fetchJson(endpoint.toString(), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'User-Agent': 'com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)'
+      'User-Agent': ua,
+      'X-YouTube-Client-Name': '28',
+      'X-YouTube-Client-Version': '1.56.21'
     },
     body: JSON.stringify({
       videoId,
       context: {
         client: {
-          clientName: 'IOS',
-          clientVersion: '19.29.1',
-          deviceMake: 'Apple',
-          deviceModel: 'iPhone16,2',
-          osName: 'iPhone',
-          osVersion: '17.5.1.21F90',
+          clientName: 'ANDROID_VR',
+          clientVersion: '1.56.21',
+          deviceMake: 'Oculus',
+          deviceModel: 'Quest 3',
+          androidSdkVersion: 32,
+          osName: 'Android',
+          osVersion: '12L',
           hl: 'en',
           gl: 'US'
         }
       }
     })
   });
+
+  if (data?.playabilityStatus?.status !== 'OK') {
+    throw new Error(data?.playabilityStatus?.reason || 'VR unplayable');
+  }
 
   const formats = [
     ...(data?.streamingData?.adaptiveFormats || []),
@@ -144,11 +142,13 @@ async function downloadViaInnertube(videoUrl) {
     .filter((f) => f.url && String(f.mimeType || '').startsWith('audio/'))
     .sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))[0];
 
-  if (!audioFormat?.url) throw new Error('No direct audio stream returned');
-  return convertUrlToMp3Buffer(audioFormat.url);
+  if (!audioFormat?.url) throw new Error('No VR audio URL');
+  return convertUrlToMp3Buffer(audioFormat.url, ua);
 }
 
+// Strategy 2: Active YTMP3 & Piped community APIs (using api. subdomains)
 async function downloadViaApis(videoUrl) {
+  const videoId = extractVideoId(videoUrl);
   const endpoints = [
     async () => {
       const u = new URL('https://siputzx.my.id');
@@ -156,7 +156,7 @@ async function downloadViaApis(videoUrl) {
       u.searchParams.set('url', videoUrl);
       const data = await fetchJson(u.toString());
       const link = data?.data?.dl || data?.data?.url || data?.result?.downloadUrl || data?.url;
-      if (!link) throw new Error('No audio link returned');
+      if (!link) throw new Error('No siputzx link');
       return fetchAudioBuffer(link);
     },
     async () => {
@@ -166,7 +166,7 @@ async function downloadViaApis(videoUrl) {
       u.searchParams.set('url', videoUrl);
       const data = await fetchJson(u.toString());
       const link = data?.result?.download_url || data?.result?.url || data?.url;
-      if (!link) throw new Error('No audio link returned');
+      if (!link) throw new Error('No gifted link');
       return fetchAudioBuffer(link);
     },
     async () => {
@@ -175,7 +175,7 @@ async function downloadViaApis(videoUrl) {
       u.searchParams.set('url', videoUrl);
       const data = await fetchJson(u.toString());
       const link = data?.result?.download_url || data?.result?.url || data?.url;
-      if (!link) throw new Error('No audio link returned');
+      if (!link) throw new Error('No davidcyril link');
       return fetchAudioBuffer(link);
     },
     async () => {
@@ -184,20 +184,47 @@ async function downloadViaApis(videoUrl) {
       u.searchParams.set('url', videoUrl);
       const data = await fetchJson(u.toString());
       const link = data?.url || data?.data?.url;
-      if (!link) throw new Error('No audio link returned');
+      if (!link) throw new Error('No ryzendesu link');
       return fetchAudioBuffer(link);
+    },
+    async () => {
+      if (!videoId) throw new Error('No videoId');
+      const u = new URL('https://kavin.rocks');
+      u.pathname = `/streams/${videoId}`;
+      const data = await fetchJson(u.toString());
+      const stream = (data?.audioStreams || []).sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))[0];
+      if (!stream?.url) throw new Error('No piped stream');
+      return convertUrlToMp3Buffer(stream.url);
     }
   ];
 
-  let lastErr = null;
+  const errs = [];
   for (const tryProvider of endpoints) {
     try {
       return await tryProvider();
     } catch (err) {
-      lastErr = err;
+      errs.push(err.message);
     }
   }
-  throw lastErr || new Error('All audio download servers are temporarily busy.');
+  throw new Error(errs.join(', '));
+}
+
+// Strategy 3: Direct play-dl fallback
+async function downloadViaPlayDl(videoUrl) {
+  const streamInfo = await play.stream(videoUrl, { discordPlayerCompatibility: true });
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    const out = new PassThrough();
+    out.on('data', (c) => chunks.push(c));
+    out.on('end', () => resolve(Buffer.concat(chunks)));
+    out.on('error', reject);
+
+    ffmpeg(streamInfo.stream)
+      .audioBitrate(128)
+      .format('mp3')
+      .on('error', (e) => reject(new Error(`play-dl FFmpeg: ${e.message}`)))
+      .pipe(out, { end: true });
+  });
 }
 
 async function searchAndDownload(query) {
@@ -206,24 +233,24 @@ async function searchAndDownload(query) {
   const info = results[0];
 
   const strategies = [
-    () => downloadViaRuhend(info.url),
-    () => downloadViaApis(info.url),
-    () => downloadViaInnertube(info.url)
+    ['VR', () => downloadViaAndroidVr(info.url)],
+    ['API', () => downloadViaApis(info.url)],
+    ['PlayDL', () => downloadViaPlayDl(info.url)]
   ];
 
   let buffer = null;
   const errors = [];
-  for (const run of strategies) {
+  for (const [label, run] of strategies) {
     try {
       buffer = await run();
       if (buffer) break;
     } catch (err) {
-      errors.push(err.message);
+      errors.push(`${label}: ${err.message}`);
     }
   }
 
   if (!buffer) {
-    throw new Error(`Could not fetch MP3 (${errors.slice(-2).join(' | ')}).`);
+    throw new Error(`Could not fetch MP3 (${errors.join(' | ').slice(0, 220)})`);
   }
 
   const thumbs = Array.isArray(info.thumbnails) ? info.thumbnails : [];
