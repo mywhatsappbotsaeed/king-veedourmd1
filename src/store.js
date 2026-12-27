@@ -17,7 +17,7 @@ function defaultSettings() {
 function defaultState() {
   return {
     settings: { ...defaultSettings(), maxSessions: Math.max(1, Math.min(Number(process.env.MAX_SESSIONS) || 50, 500)) },
-    sessionSettings: {}, commands: {}, groups: {}, sessions: {}, logs: [],
+    sessionSettings: {}, commands: {}, groups: {}, sessions: {}, scheduledJobs: [], logs: [],
     stats: { startedAt: Date.now(), commandsExecuted: 0, commandStats: {}, userStats: {} }
   };
 }
@@ -32,6 +32,7 @@ function load() {
       state.stats.commandStats = state.stats.commandStats || {};
       state.stats.userStats = state.stats.userStats || {};
       state.sessionSettings = parsed.sessionSettings || {};
+      state.scheduledJobs = Array.isArray(parsed.scheduledJobs) ? parsed.scheduledJobs : [];
       // Migrate old global automation values into each existing session once.
       for (const id of Object.keys(state.sessions || {})) {
         if (!state.sessionSettings[id]) state.sessionSettings[id] = { ...defaultSettings(), ...Object.fromEntries(Object.keys(defaultSettings()).filter(k => parsed.settings && parsed.settings[k] !== undefined).map(k => [k, parsed.settings[k]])) };
@@ -58,8 +59,11 @@ function setCommandEnabled(name, enabled) { state.commands[name] = { ...(state.c
 function isCommandEnabled(name) { const c = state.commands[name]; return !c || c.enabled !== false; }
 function addSession(id, meta) { state.sessions[id] = meta; state.sessionSettings[id] = sessionDefaults(); save(); }
 function updateSession(id, patch) { state.sessions[id] = { ...(state.sessions[id] || {}), ...patch }; save(); }
-function removeSession(id) { delete state.sessions[id]; delete state.sessionSettings[id]; save(); }
+function removeSession(id) { delete state.sessions[id]; delete state.sessionSettings[id]; removeScheduledJobsForSession(id); save(); }
 function listSessions() { return Object.values(state.sessions); }
+function addScheduledJob(job) { state.scheduledJobs = Array.isArray(state.scheduledJobs) ? state.scheduledJobs : []; state.scheduledJobs.push(job); save(); return job; }
+function removeScheduledJob(id) { state.scheduledJobs = (state.scheduledJobs || []).filter(job => job.id !== id); save(); }
+function removeScheduledJobsForSession(sessionId) { state.scheduledJobs = (state.scheduledJobs || []).filter(job => job.sessionId !== sessionId); save(); }
 function backup() { return JSON.stringify(state, null, 2); }
-function restore(json) { const parsed = JSON.parse(json); state = { ...defaultState(), ...parsed }; state.stats = { ...defaultState().stats, ...(parsed.stats || {}) }; state.stats.commandStats = state.stats.commandStats || {}; state.stats.userStats = state.stats.userStats || {}; state.sessionSettings = parsed.sessionSettings || {}; save(); }
-module.exports = { load, save, getState, updateSettings, getSessionSettings, updateSessionSettings, log, incCommandCount, setCommandEnabled, isCommandEnabled, addSession, updateSession, removeSession, listSessions, backup, restore };
+function restore(json) { const parsed = JSON.parse(json); state = { ...defaultState(), ...parsed }; state.stats = { ...defaultState().stats, ...(parsed.stats || {}) }; state.stats.commandStats = state.stats.commandStats || {}; state.stats.userStats = state.stats.userStats || {}; state.sessionSettings = parsed.sessionSettings || {}; state.scheduledJobs = Array.isArray(parsed.scheduledJobs) ? parsed.scheduledJobs : []; save(); }
+module.exports = { load, save, getState, updateSettings, getSessionSettings, updateSessionSettings, log, incCommandCount, setCommandEnabled, isCommandEnabled, addSession, updateSession, removeSession, listSessions, addScheduledJob, removeScheduledJob, removeScheduledJobsForSession, backup, restore };
