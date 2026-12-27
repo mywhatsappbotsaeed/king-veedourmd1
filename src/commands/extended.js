@@ -75,10 +75,27 @@ function register(reg) {
   add('define','TOOLS','Look up an English word definition',async(s,m,a,t)=>{const word=(t||'').trim().split(/\s+/)[0];if(!word)return send(s,m,'USAGE',['.define <word>']);const data=await fetch('https://api.dictionaryapi.dev/api/v2/entries/en/'+encodeURIComponent(word)).then(r=>{if(!r.ok)throw Error('Definition not found');return r.json();});const entry=data[0],meaning=entry.meanings?.[0],def=meaning?.definitions?.[0];return send(s,m,'DEFINITION',[entry.word+' ('+(meaning?.partOfSpeech||'word')+')',def?.definition||'No definition found.',def?.example?'Example: '+def.example:'']);});
   add('shorten','TOOLS','Shorten a URL using is.gd',async(s,m,a,t)=>{if(!/^https?:\/\//i.test(t))return send(s,m,'USAGE',['.shorten https://example.com']);const url=await fetch('https://is.gd/create.php?format=simple&url='+encodeURIComponent(t)).then(r=>{if(!r.ok)throw Error('URL shortener unavailable');return r.text();});if(!url.startsWith('https://is.gd/'))throw Error(url);return send(s,m,'SHORT URL',[url]);});
   add('translate','TOOLS','Translate text using a configured LibreTranslate endpoint',async(s,m,a,t)=>{const endpoint=process.env.LIBRETRANSLATE_URL;if(!endpoint)return send(s,m,'NOT CONFIGURED',['Set LIBRETRANSLATE_URL on the server to enable translation.']);const to=(a[0]||'').toLowerCase();if(!to||!t)return send(s,m,'USAGE',['.translate <target-language-code> <text>']);const result=await fetch(endpoint.replace(/\/$/,'')+'/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:t,source:'auto',target:to,format:'text'})}).then(r=>{if(!r.ok)throw Error('Translation service returned '+r.status);return r.json();});return send(s,m,'TRANSLATION',[result.translatedText||'No translation returned.']);});
-  const pendingTimers=new Map();
-  const schedule=(s,m,ms,label)=>{if(ms<1000||ms>86400000)throw Error('Duration must be between 1 second and 24 hours.');const key=m.key.remoteJid+':'+Date.now()+':'+Math.random();const timer=setTimeout(()=>{s.sendMessage(m.key.remoteJid,{text:'⏰ '+label}).catch(()=>{});pendingTimers.delete(key);},ms);pendingTimers.set(key,timer);return key;};
-  add('timer','TOOLS','Set a one-shot timer in seconds',async(s,m,a,t)=>{const sec=Number(a[0]);if(!Number.isInteger(sec)||sec<1||sec>86400)return send(s,m,'USAGE',['.timer <seconds> [message] (max 86400)']);schedule(s,m,sec*1000,t||'Timer finished.');return send(s,m,'TIMER',['Timer set for '+sec+' seconds.']);});
-  add('remind','TOOLS','Set a one-shot reminder in minutes',async(s,m,a,t)=>{const min=Number(a[0]);if(!Number.isInteger(min)||min<1||min>1440||!t)return send(s,m,'USAGE',['.remind <minutes> <reminder> (max 1440)']);schedule(s,m,min*60000,'Reminder: '+t);return send(s,m,'REMINDER',['I will remind you in '+min+' minute(s).','Note: reminders are held in memory and are lost if the bot restarts.']);});
+  const { scheduleMessage } = require('../scheduler');
+  const schedule=(s,m,ms,label)=>scheduleMessage({
+    sessionId:s.sessionId,
+    chatJid:m.key.remoteJid,
+    text:'⏰ '+label,
+    runAt:Date.now()+ms
+  });
+  add('timer','TOOLS','Set a persistent one-shot timer in seconds',async(s,m,a,t)=>{
+    const sec=Number(a[0]);
+    if(!Number.isInteger(sec)||sec<1||sec>86400)return send(s,m,'USAGE',['.timer <seconds> [message] (max 86400)']);
+    try { schedule(s,m,sec*1000,t||'Timer finished.'); }
+    catch(err) { return send(s,m,'ERROR',[err.message]); }
+    return send(s,m,'TIMER',['Timer set for '+sec+' seconds. It will still run after a bot restart.']);
+  });
+  add('remind','TOOLS','Set a persistent one-shot reminder in minutes',async(s,m,a,t)=>{
+    const min=Number(a[0]);
+    if(!Number.isInteger(min)||min<1||min>1440||!t)return send(s,m,'USAGE',['.remind <minutes> <reminder> (max 1440)']);
+    try { schedule(s,m,min*60000,'Reminder: '+t); }
+    catch(err) { return send(s,m,'ERROR',[err.message]); }
+    return send(s,m,'REMINDER',['I will remind you in '+min+' minute(s), even if the bot restarts.']);
+  });
   add('news','TOOLS','Get headlines using a configured NewsAPI key',async(s,m,a,t)=>{const key=process.env.NEWS_API_KEY;if(!key)return send(s,m,'NOT CONFIGURED',['Set NEWS_API_KEY on the server to enable news headlines.']);const q=t||'general';const data=await fetch('https://newsapi.org/v2/everything?q='+encodeURIComponent(q)+'&language=en&pageSize=5&sortBy=publishedAt&apiKey='+encodeURIComponent(key)).then(r=>{if(!r.ok)throw Error('News provider returned '+r.status);return r.json();});return send(s,m,'LATEST NEWS',(data.articles||[]).slice(0,5).map((x,i)=>(i+1)+'. '+x.title+'\n'+x.url));});
   add('font','TEXT','Convert text to a monospace style',(s,m,a,t)=>send(s,m,'FONT',[t?toMonospace(t):'Usage: .font <text>']));
   add('hashtag','TEXT','Generate social media hashtags',(s,m,a,t)=>{const tags=(t.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).slice(0,12);return send(s,m,'HASHTAGS',[tags.length?tags.map(x=>'#'+x).join(' '):'Usage: .hashtag <topic>']);});
