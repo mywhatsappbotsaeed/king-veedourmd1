@@ -10,7 +10,7 @@ test('command registry loads and every entry has a handler', () => {
   }
 });
 test('required command families are registered', () => {
-  const expected = ['ping','menu','calc','password','mode','maintenance','disablecmd','enablecmd','warn','warnings','setrules','poll','grouplink','revokelink','blur','rotate','flip','mirror','pixelate','enhance','colorize','crop','caption','palette','qr','weather','define','shorten','translate','news','movie','ai','explain','tts','transcribe','stickertext','toaudio','tomp4','gif','videoinfo','song','autoreactstatus','autoviewstatus','hidetag','ban','unban','antibadword','antispam','antitag','lockdown','clearwarnings','groupstats','leaderboard','antilinkmode','approvedlist','pin','pinmsg','unpin','broadcast'];
+  const expected = ['ping','menu','calc','password','mode','maintenance','disablecmd','enablecmd','warn','warnings','setrules','poll','grouplink','revokelink','blur','rotate','flip','mirror','pixelate','enhance','colorize','crop','caption','palette','qr','weather','define','shorten','translate','news','movie','ai','explain','tts','transcribe','stickertext','toaudio','tomp4','gif','videoinfo','song','autoreactstatus','autoviewstatus','hidetag','ban','unban','antibadword','antispam','antitag','lockdown','clearwarnings','groupstats','leaderboard','antilinkmode','approvedlist','pin','pinmsg','unpin','broadcast','lockmedia','unlockmedia','slowmode'];
   for (const name of expected) assert.ok(commands.registry.has(name), 'missing .' + name);
 });
 test('command listing returns enabled state', () => {
