@@ -91,15 +91,18 @@ async function startSession(sessionId) {
   rt.state = 'CONNECTING';
   rt.transportReady = false;
 
-  const androidBrowser = typeof Browsers?.androidPhone === 'function'
-    ? Browsers.androidPhone('Chrome')
-    : ['Android', 'Chrome', '131.0.0'];
+  const browserPreset =
+    typeof Browsers?.android === 'function'
+      ? Browsers.android('Chrome')
+      : typeof Browsers?.androidPhone === 'function'
+      ? Browsers.androidPhone('Chrome')
+      : ['Android', 'Chrome', '131.0.0'];
 
   const sock = makeWASocket({
     version,
     auth: authState,
     logger: pino({ level: 'silent' }),
-    browser: androidBrowser,
+    browser: browserPreset,
     syncFullHistory: false,
     getMessage: async (key) => msgCache.get(key?.id)?.message
   });
@@ -127,7 +130,7 @@ async function startSession(sessionId) {
       rt.lastError = null;
       const phoneNumber = sock.user?.id?.split(':')[0] || sock.user?.id || null;
       store.updateSession(sessionId, { phoneNumber, connectedAt: Date.now() });
-      store.log('whatsapp', `Session ${sessionId} connected as ${sock.user?.id || 'unknown'}`);
+      store.log('whatsapp', `Session ${sessionId} connected as ${sock.user?.id || 'unknown'} (${JSON.stringify(browserPreset)})`);
     } else if (connection === 'close') {
       rt.transportReady = false;
       const statusCode = lastDisconnect?.error?.output?.statusCode;
