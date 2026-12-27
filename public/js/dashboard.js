@@ -71,7 +71,7 @@ async function loadOverview() {
   const grid = document.getElementById('overviewGrid');
   grid.innerHTML = `
     <div class="stat-card"><div class="label">Bot</div><div class="value">${d.botName}</div></div>
-    <div class="stat-card"><div class="label">WhatsApp</div><div class="value">${d.whatsapp.state}</div></div>
+    <div class="stat-card"><div class="label">Numbers connected</div><div class="value">${d.connectedSessions}/${d.totalSessions}</div></div>
     <div class="stat-card"><div class="label">Version</div><div class="value">${d.version}</div></div>
     <div class="stat-card"><div class="label">Uptime</div><div class="value">${fmtDuration(d.uptimeMs)}</div></div>
     <div class="stat-card"><div class="label">Commands</div><div class="value">${d.commandCount}</div></div>
@@ -85,18 +85,40 @@ async function loadOverview() {
 }
 
 async function loadWhatsapp() {
-  const res = await fetch('/api/connection-status');
-  const d = await res.json();
-  const pill = document.getElementById('waStatusPill');
-  pill.textContent = d.state;
-  pill.className = 'status-pill status-' + d.state.toLowerCase();
-  document.getElementById('waUser').textContent = d.user ? `Linked number: ${d.user.id}` : 'Not linked yet.';
-}
+  const res = await fetch('/api/sessions');
+  if (!res.ok) return;
+  const sessions = await res.json();
+  const body = document.getElementById('sessionsBody');
+  if (!sessions.length) {
+    body.innerHTML = `<tr><td colspan="4" style="color:#9fa89b;">No numbers paired yet. Use the pairing page to add one.</td></tr>`;
+    return;
+  }
+  body.innerHTML = sessions.map((s) => `
+    <tr>
+      <td>${s.user?.id ? '+' + s.user.id.split(':')[0] : (s.phoneNumber ? '+' + s.phoneNumber : '(pairing...)')}</td>
+      <td><span class="status-pill status-${s.state.toLowerCase()}">${s.state}</span></td>
+      <td>${s.createdAt ? new Date(s.createdAt).toLocaleString() : ''}</td>
+      <td>
+        <button data-id="${s.id}" class="session-logout" style="width:auto; padding:6px 12px;">Log out</button>
+        <button data-id="${s.id}" class="session-remove secondary" style="width:auto; padding:6px 12px;">Remove</button>
+      </td>
+    </tr>
+  `).join('');
 
-document.getElementById('waLogoutBtn').addEventListener('click', async () => {
-  await fetch('/api/whatsapp/logout', { method: 'POST' });
-  loadWhatsapp();
-});
+  body.querySelectorAll('.session-logout').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      await fetch(`/api/sessions/${btn.dataset.id}/logout`, { method: 'POST' });
+      loadWhatsapp();
+    });
+  });
+  body.querySelectorAll('.session-remove').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (!confirm('Remove this number? It will need to be paired again from scratch.')) return;
+      await fetch(`/api/sessions/${btn.dataset.id}`, { method: 'DELETE' });
+      loadWhatsapp();
+    });
+  });
+}
 
 const COMMAND_META_CACHE = new Map();
 

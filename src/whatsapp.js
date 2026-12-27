@@ -1,6 +1,7 @@
 const path = require('path');
 const fs = require('fs');
 const pino = require('pino');
+const { nanoid } = require('nanoid');
 const {
   default: makeWASocket,
   useMultiFileAuthState,
@@ -12,31 +13,49 @@ const store = require('./store');
 const { handleMessage } = require('./commands');
 const { handleGroupParticipantsUpdate } = require('./commands/group');
 
-const AUTH_DIR = process.env.AUTH_DIR || path.join(__dirname, '..', 'data', 'auth');
+// Each paired WhatsApp number is its own "session": its own auth folder, its
+// own Baileys socket, independently connected/reconnected. Any number of
+// people can pair their own number here — they all run the same bot/command
+// set, not a single shared account.
+const SESSIONS_ROOT = process.env.AUTH_DIR || path.join(__dirname, '..', 'data', 'auth');
 
-let sock = null;
-let connectionState = 'DISCONNECTED'; // CONNECTING | PAIRING_REQUIRED | CONNECTED | DISCONNECTED | LOGGED_OUT | ERROR
-let lastError = null;
-let lastConnectedAt = null;
-let pendingPairingNumber = null;
+// In-memory runtime only (the socket itself can't be persisted); the
+// durable bits (id, label, phone number, timestamps) live in store.sessions.
+const runtime = new Map(); // sessionId -> { sock, state, lastError, lastConnectedAt, pendingPairingNumber }
 
-function getStatus() {
-  return {
-    state: connectionState,
-    lastError,
-    lastConnectedAt,
-    user: sock?.user || null
-  };
+function authDirFor(sessionId) {
+  return path.join(SESSIONS_ROOT, sessionId);
 }
 
-async function startSocket() {
-  fs.mkdirSync(AUTH_DIR, { recursive: true });
-  const { state: authState, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+function getRuntime(sessionId) {
+  if (!runtime.has(sessionId)) {
+    runtime.set(sessionId, {
+      sock: null,
+      state: 'DISCONNECTED',
+      lastError: null,
+      lastConnectedAt: null,
+      pendingPairingNumber: null
+    });
+  }
+  return runtime.get(sessionId);
+}
+
+function createSession(label) {
+  const id = nanoid(10);
+  store.addSession(id, { id, label: label || null, phoneNumber: null, createdAt: Date.now() });
+  return id;
+}
+
+async function startSession(sessionId) {
+  const rt = getRuntime(sessionId);
+  const dir = authDirFor(sessionId);
+  fs.mkdirSync(dir, { recursive: true });
+  const { state: authState, saveCreds } = await useMultiFileAuthState(dir);
   const { version } = await fetchLatestBaileysVersion();
 
-  connectionState = 'CONNECTING';
+  rt.state = 'CONNECTING';
 
-  sock = makeWASocket({
+  const sock = makeWASocket({
     version,
     auth: authState,
     printQRInTerminal: false,
@@ -44,6 +63,7 @@ async function startSocket() {
     browser: ['King Veedour MD', 'Chrome', '5.0.0'],
     syncFullHistory: false
   });
+  rt.sock = sock;
 
   sock.ev.on('creds.update', saveCreds);
 
@@ -51,27 +71,29 @@ async function startSocket() {
     const { connection, lastDisconnect } = update;
 
     if (connection === 'open') {
-      connectionState = 'CONNECTED';
-      lastConnectedAt = Date.now();
-      lastError = null;
-      store.log('whatsapp', `Connected as ${sock.user?.id || 'unknown'}`);
+      rt.state = 'CONNECTED';
+      rt.lastConnectedAt = Date.now();
+      rt.lastError = null;
+      const phoneNumber = sock.user?.id?.split(':')[0] || sock.user?.id || null;
+      store.updateSession(sessionId, { phoneNumber, connectedAt: Date.now() });
+      store.log('whatsapp', `Session ${sessionId} connected as ${sock.user?.id || 'unknown'}`);
     } else if (connection === 'close') {
       const statusCode = lastDisconnect?.error?.output?.statusCode;
       const loggedOut = statusCode === DisconnectReason.loggedOut;
 
       if (loggedOut) {
-        connectionState = 'LOGGED_OUT';
-        store.log('whatsapp', 'Logged out from WhatsApp. Re-pairing required.');
+        rt.state = 'LOGGED_OUT';
+        store.log('whatsapp', `Session ${sessionId} logged out. Re-pairing required.`);
         try {
-          fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+          fs.rmSync(dir, { recursive: true, force: true });
         } catch (_) {}
       } else {
-        connectionState = 'DISCONNECTED';
-        store.log('whatsapp', `Disconnected (code ${statusCode || 'unknown'}). Reconnecting...`);
-        setTimeout(() => startSocket().catch((e) => {
-          lastError = e.message;
-          connectionState = 'ERROR';
-          store.log('error', `Reconnect failed: ${e.message}`);
+        rt.state = 'DISCONNECTED';
+        store.log('whatsapp', `Session ${sessionId} disconnected (code ${statusCode || 'unknown'}). Reconnecting...`);
+        setTimeout(() => startSession(sessionId).catch((e) => {
+          rt.lastError = e.message;
+          rt.state = 'ERROR';
+          store.log('error', `Reconnect failed for session ${sessionId}: ${e.message}`);
         }), 3000);
       }
     }
@@ -83,7 +105,7 @@ async function startSocket() {
       try {
         await handleMessage(sock, msg);
       } catch (err) {
-        store.log('error', `Command handling error: ${err.message}`);
+        store.log('error', `Command handling error (session ${sessionId}): ${err.message}`);
       }
     }
   });
@@ -92,7 +114,7 @@ async function startSocket() {
     try {
       await handleGroupParticipantsUpdate(sock, update);
     } catch (err) {
-      store.log('error', `Group update handling error: ${err.message}`);
+      store.log('error', `Group update handling error (session ${sessionId}): ${err.message}`);
     }
   });
 
@@ -100,59 +122,89 @@ async function startSocket() {
 }
 
 /**
- * Requests a real pairing code from WhatsApp for the given phone number.
- * Must be called after startSocket() and before the socket is already registered.
+ * Requests a real pairing code from WhatsApp for the given phone number,
+ * scoped to one session. Each session can only be paired once (to one
+ * number); pairing a different number means creating a new session.
  */
-async function requestPairingCode(phoneNumber) {
-  if (!sock) throw new Error('WhatsApp socket not initialized yet');
-  if (sock.authState?.creds?.registered) {
-    throw new Error('Already paired. Log out first to re-pair with a different number.');
+async function requestPairingCode(sessionId, phoneNumber) {
+  const rt = getRuntime(sessionId);
+  if (!rt.sock) throw new Error('Session not initialized yet');
+  if (rt.sock.authState?.creds?.registered) {
+    throw new Error('This session is already paired. Create a new session to pair a different number.');
   }
   const cleaned = phoneNumber.replace(/[^0-9]/g, '');
   if (cleaned.length < 8) throw new Error('Enter a full international phone number, e.g. 2348012345678');
 
-  if (pendingPairingNumber === cleaned && connectionState === 'PAIRING_REQUIRED') {
-    throw new Error('A pairing request for this number is already pending. Check WhatsApp or wait before retrying.');
-  }
-
-  connectionState = 'PAIRING_REQUIRED';
-  pendingPairingNumber = cleaned;
-  store.log('pairing', `Pairing code requested for +${cleaned}`);
+  rt.state = 'PAIRING_REQUIRED';
+  rt.pendingPairingNumber = cleaned;
+  store.log('pairing', `Pairing code requested for +${cleaned} (session ${sessionId})`);
 
   try {
-    const code = await sock.requestPairingCode(cleaned);
-    store.log('pairing', `Pairing code issued for +${cleaned}`);
+    const code = await rt.sock.requestPairingCode(cleaned);
+    store.log('pairing', `Pairing code issued for +${cleaned} (session ${sessionId})`);
     return code;
   } catch (err) {
-    connectionState = 'ERROR';
-    lastError = err.message;
-    store.log('pairing', `Pairing request failed for +${cleaned}: ${err.message}`);
+    rt.state = 'ERROR';
+    rt.lastError = err.message;
+    store.log('pairing', `Pairing request failed for +${cleaned} (session ${sessionId}): ${err.message}`);
     throw err;
   }
 }
 
-async function logout() {
-  if (sock) {
+function getStatus(sessionId) {
+  const rt = getRuntime(sessionId);
+  return {
+    state: rt.state,
+    lastError: rt.lastError,
+    lastConnectedAt: rt.lastConnectedAt,
+    user: rt.sock?.user || null
+  };
+}
+
+function listSessionsWithStatus() {
+  return store.listSessions().map((s) => ({ ...s, ...getStatus(s.id) }));
+}
+
+async function logoutSession(sessionId) {
+  const rt = getRuntime(sessionId);
+  if (rt.sock) {
     try {
-      await sock.logout();
+      await rt.sock.logout();
     } catch (_) {}
   }
   try {
-    fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+    fs.rmSync(authDirFor(sessionId), { recursive: true, force: true });
   } catch (_) {}
-  connectionState = 'DISCONNECTED';
-  pendingPairingNumber = null;
-  store.log('whatsapp', 'Logged out and session cleared by owner.');
+  rt.state = 'DISCONNECTED';
+  rt.sock = null;
+  store.log('whatsapp', `Session ${sessionId} logged out and cleared.`);
 }
 
-function getSocket() {
-  return sock;
+function removeSession(sessionId) {
+  runtime.delete(sessionId);
+  try {
+    fs.rmSync(authDirFor(sessionId), { recursive: true, force: true });
+  } catch (_) {}
+  store.removeSession(sessionId);
+}
+
+/** On boot, reconnect every session that was already paired before restart. */
+async function restoreExistingSessions() {
+  for (const s of store.listSessions()) {
+    const dir = authDirFor(s.id);
+    if (fs.existsSync(dir)) {
+      await startSession(s.id).catch((e) => store.log('error', `Failed to restore session ${s.id}: ${e.message}`));
+    }
+  }
 }
 
 module.exports = {
-  startSocket,
+  createSession,
+  startSession,
   requestPairingCode,
   getStatus,
-  logout,
-  getSocket
+  listSessionsWithStatus,
+  logoutSession,
+  removeSession,
+  restoreExistingSessions
 };

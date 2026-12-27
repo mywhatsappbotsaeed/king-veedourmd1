@@ -32,6 +32,7 @@ function defaultState() {
     },
     commands: {}, // commandName -> { enabled: bool }
     groups: {}, // jid -> { antilink, welcome, goodbye overrides }
+    sessions: {}, // sessionId -> { id, label, phoneNumber, createdAt, connectedAt }
     logs: [], // { time, type, message }
     stats: {
       startedAt: Date.now(),
@@ -99,6 +100,25 @@ function isCommandEnabled(name) {
   return !c || c.enabled !== false; // default enabled
 }
 
+function addSession(id, meta) {
+  state.sessions[id] = meta;
+  save();
+}
+
+function updateSession(id, patch) {
+  state.sessions[id] = { ...(state.sessions[id] || {}), ...patch };
+  save();
+}
+
+function removeSession(id) {
+  delete state.sessions[id];
+  save();
+}
+
+function listSessions() {
+  return Object.values(state.sessions);
+}
+
 function backup() {
   return JSON.stringify(state, null, 2);
 }
@@ -118,6 +138,10 @@ module.exports = {
   incCommandCount,
   setCommandEnabled,
   isCommandEnabled,
+  addSession,
+  updateSession,
+  removeSession,
+  listSessions,
   backup,
   restore
 };

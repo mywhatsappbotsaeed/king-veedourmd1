@@ -56,33 +56,64 @@ function createServer() {
     res.json({ authed: !!req.session?.authed });
   });
 
-  // ---------- Pairing (public - anyone may pair, per the bot's own spec) ----------
-  app.post('/api/pair', async (req, res) => {
+  // ---------- Multi-pairing (public — any number of people can pair their own number) ----------
+
+  // Starts a brand new session (its own WhatsApp connection) and returns its id.
+  // The pairing page calls this once per "pair a number" attempt.
+  app.post('/api/sessions', async (req, res) => {
+    try {
+      const sessionId = wa.createSession(req.body?.label || null);
+      await wa.startSession(sessionId);
+      res.json({ sessionId });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/sessions/:id/pair', async (req, res) => {
     const { number } = req.body || {};
     if (!number) return res.status(400).json({ error: 'Phone number required' });
     try {
-      const code = await wa.requestPairingCode(number);
+      const code = await wa.requestPairingCode(req.params.id, number);
       res.json({ code });
     } catch (err) {
       res.status(400).json({ error: err.message });
     }
   });
 
-  app.get('/api/connection-status', (req, res) => {
-    res.json(wa.getStatus());
+  app.get('/api/sessions/:id/status', (req, res) => {
+    res.json(wa.getStatus(req.params.id));
+  });
+
+  // ---------- Session management (owner only) ----------
+  app.get('/api/sessions', requireAuth, (req, res) => {
+    res.json(wa.listSessionsWithStatus());
+  });
+
+  app.post('/api/sessions/:id/logout', requireAuth, async (req, res) => {
+    await wa.logoutSession(req.params.id);
+    res.json({ ok: true });
+  });
+
+  app.delete('/api/sessions/:id', requireAuth, async (req, res) => {
+    await wa.logoutSession(req.params.id).catch(() => {});
+    wa.removeSession(req.params.id);
+    res.json({ ok: true });
   });
 
   // ---------- Dashboard data (requires login) ----------
   app.get('/api/overview', requireAuth, (req, res) => {
     const { settings, stats } = store.getState();
-    const status = wa.getStatus();
+    const sessions = wa.listSessionsWithStatus();
     const cmds = listCommands();
     res.json({
       botName: settings.botName,
       ownerName: settings.ownerName,
       version: settings.version,
       prefix: settings.prefix,
-      whatsapp: status,
+      sessions,
+      connectedSessions: sessions.filter((s) => s.state === 'CONNECTED').length,
+      totalSessions: sessions.length,
       uptimeMs: Date.now() - stats.startedAt,
       commandsExecuted: stats.commandsExecuted,
       commandCount: cmds.length,
@@ -169,11 +200,6 @@ function createServer() {
     res.json(store.getState().logs.slice(0, limit));
   });
 
-  app.post('/api/whatsapp/logout', requireAuth, async (req, res) => {
-    await wa.logout();
-    res.json({ ok: true });
-  });
-
   app.get('/api/backup', requireAuth, (req, res) => {
     res.setHeader('Content-Disposition', 'attachment; filename="king-veedour-backup.json"');
     res.send(store.backup());
@@ -190,7 +216,13 @@ function createServer() {
   });
 
   app.get('/api/health', (req, res) => {
-    res.json({ ok: true, time: Date.now(), whatsapp: wa.getStatus().state });
+    const sessions = wa.listSessionsWithStatus();
+    res.json({
+      ok: true,
+      time: Date.now(),
+      sessions: sessions.length,
+      connected: sessions.filter((s) => s.state === 'CONNECTED').length
+    });
   });
 
   return app;

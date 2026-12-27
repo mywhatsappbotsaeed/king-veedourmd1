@@ -8,8 +8,8 @@ async function main() {
   store.load();
   store.log('server', 'Server starting up');
 
-  await wa.startSocket();
-  store.log('whatsapp', 'WhatsApp socket initialized, waiting for pairing/connection');
+  await wa.restoreExistingSessions();
+  store.log('whatsapp', `Restored ${store.listSessions().length} existing WhatsApp session(s)`);
 
   const app = createServer();
   const port = process.env.PORT || 3000;
