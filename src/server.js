@@ -552,7 +552,7 @@ function createServer() {
     if (model && !/^[A-Za-z0-9._:-]{1,80}$/.test(model)) return res.status(400).json({ error: 'AI model name contains unsupported characters.' });
     if (input.apiKey !== undefined && typeof input.apiKey !== 'string') return res.status(400).json({ error: 'API key must be text.' });
     if (input.apiKey && input.apiKey.length > 1000) return res.status(400).json({ error: 'API key is too long.' });
-    if (input.apiKey && !process.env.SESSION_SECRET) return res.status(503).json({ error: 'Set a stable SESSION_SECRET before storing encrypted integration credentials.' });
+    if (input.apiKey && (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32)) return res.status(503).json({ error: 'Set a stable SESSION_SECRET of at least 32 characters before storing encrypted integration credentials.' });
     if (model) store.updateSettings({ aiModel: model });
     if (input.apiKey) store.setSecret('OPENAI_API_KEY', input.apiKey, process.env.SESSION_SECRET);
     if (input.clearApiKey === true) store.deleteSecret('OPENAI_API_KEY');
