@@ -30,7 +30,7 @@ function load() {
       state.settings = { ...defaultState().settings, ...(parsed.settings || {}) };
       state.sessionSettings = parsed.sessionSettings || {};
       // Migrate old global automation values into each existing session once.
-      for ( (const id of Object.keys(state.sessions || {})) ) {
+      for (const id of Object.keys(state.sessions || {})) {
         if (!state.sessionSettings[id]) state.sessionSettings[id] = { ...defaultSettings(), ...Object.fromEntries(Object.keys(defaultSettings()).filter(k => parsed.settings && parsed.settings[k] !== undefined).map(k => [k, parsed.settings[k]])) };
       }
     } else save();
