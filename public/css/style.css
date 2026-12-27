@@ -171,3 +171,23 @@ th { color: var(--gold); background: #15180f; }
 .toggle-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #22251f; }
 .error-text { color: var(--red); font-size: 0.85rem; min-height: 1.2em; }
 .success-text { color: var(--green); font-size: 0.85rem; min-height: 1.2em; }
+
+
+/* Session manager improvements */
+.session-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin:12px 0; }
+.session-tools { display:flex; align-items:center; gap:8px; width:min(100%, 520px); }
+.session-tools input { flex:1; min-width:150px; margin:0; }
+.muted-cell { color:#9fa89b; font-size:.78rem; margin:3px 0; overflow-wrap:anywhere; }
+.session-error { color:#ff8b82; font-size:.78rem; max-width:260px; overflow-wrap:anywhere; margin-top:5px; }
+button:disabled { opacity:.45; cursor:not-allowed; }
+@media (max-width:700px) {
+  .app { display:block; }
+  .sidebar { width:100%; padding:10px 0; border-right:0; border-bottom:1px solid #22251f; }
+  .sidebar nav { display:flex; overflow-x:auto; gap:2px; padding:0 8px; }
+  .sidebar nav a { white-space:nowrap; padding:9px 12px; border-left:0; border-bottom:3px solid transparent; }
+  .sidebar nav a.active, .sidebar nav a:hover { border-left-color:transparent; border-bottom-color:var(--gold); }
+  .main { padding:16px; overflow-x:auto; }
+  table { min-width:620px; }
+  .session-toolbar { align-items:stretch; }
+  .session-tools { width:100%; }
+}
