@@ -489,7 +489,8 @@ function createServer() {
     res.json(Object.entries(groups).map(([groupId, config]) => ({
       groupId, antilink: !!config.antilink, antispam: !!config.antispam,
       antitag: !!config.antitag, antibadword: !!config.antibadword,
-      lockMedia: !!config.lockMedia, slowmode: Number(config.slowmode) || 0,
+      lockMedia: !!config.lockMedia, welcomeEnabled: config.welcomeEnabled, goodbyeEnabled: config.goodbyeEnabled,
+      welcomeText: config.welcomeText || '', goodbyeText: config.goodbyeText || '', slowmode: Number(config.slowmode) || 0,
       rules: config.rules || '', badwords: config.badwords || [],
       approvedLinks: config.approvedLinks || [], memberBans: Object.keys(config.banned || {}).length
     })));
@@ -501,7 +502,7 @@ function createServer() {
     const input = req.body && typeof req.body === 'object' ? req.body : {};
     const current = store.getState().groups[groupId] || {};
     const patch = {};
-    for (const key of ['antilink', 'antispam', 'antitag', 'antibadword', 'lockMedia']) {
+    for (const key of ['antilink', 'antispam', 'antitag', 'antibadword', 'lockMedia', 'welcomeEnabled', 'goodbyeEnabled']) {
       if (input[key] !== undefined) {
         if (typeof input[key] !== 'boolean') return res.status(400).json({ error: key + ' must be true or false.' });
         patch[key] = input[key];
@@ -514,6 +515,12 @@ function createServer() {
     if (input.rules !== undefined) {
       if (typeof input.rules !== 'string') return res.status(400).json({ error: 'Rules must be text.' });
       patch.rules = input.rules.slice(0, 2500);
+    }
+    for (const key of ['welcomeText', 'goodbyeText']) {
+      if (input[key] !== undefined) {
+        if (typeof input[key] !== 'string') return res.status(400).json({ error: key + ' must be text.' });
+        patch[key] = input[key].slice(0, 500);
+      }
     }
     for (const key of ['badwords', 'approvedLinks']) {
       if (input[key] !== undefined) {
