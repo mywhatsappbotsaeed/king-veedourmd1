@@ -56,3 +56,27 @@ test('message and group automation handlers read the active session settings', (
   assert.match(group, /getSessionSettings\(sessionId \|\| sock\.sessionId\)/);
   assert.match(commands, /handleMessage\(sock, msg, sessionId\)/);
 });
+
+
+test('all documented commands are registered with executable handlers', () => {
+  const { registry, listCommands } = require('../src/commands');
+  const expected = [
+    'ping', 'alive', 'runtime', 'owner', 'prefix', 'setprefix', 'menu', 'help',
+    'autoreply', 'autoreact', 'autoread', 'autotyping',
+    'groupinfo', 'admins', 'tagall', 'promote', 'demote', 'welcome', 'goodbye', 'antilink',
+    'sticker', 'toimg', 'vv', 'play'
+  ];
+  const actual = listCommands().map((command) => command.name).sort();
+  assert.deepEqual(actual, expected.slice().sort());
+  for (const name of expected) {
+    assert.equal(typeof registry.get(name)?.handler, 'function', `${name} must have a handler`);
+  }
+});
+
+test('session owner checks require an exact number match', () => {
+  const { isOwner } = require('../src/commands/general');
+  const sock = { user: { id: '2348012345678:4@s.whatsapp.net' } };
+  assert.equal(isOwner({ key: { fromMe: false, remoteJid: '2348012345678@s.whatsapp.net' } }, sock), true);
+  assert.equal(isOwner({ key: { fromMe: false, remoteJid: '9992348012345678@s.whatsapp.net' } }, sock), false);
+  assert.equal(isOwner({ key: { fromMe: true, remoteJid: 'status@broadcast' } }, sock), true);
+});
