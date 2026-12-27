@@ -80,6 +80,8 @@
       toggle('autoRead','Automatically read incoming messages',!!s.autoRead) +
       toggle('autoTyping','Show typing indicator',!!s.autoTyping) +
       toggle('autoReact','Automatically react to messages',!!s.autoReact) +
+      toggle('autoViewStatus','Automatically view WhatsApp statuses',!!s.autoViewStatus) +
+      toggle('autoReactStatus','Automatically react to WhatsApp statuses',!!s.autoReactStatus) +
       field('autoReactEmoji','Auto-reaction emoji',s.autoReactEmoji || '⚡',{max:16}) +
       field('autoReplyText','Private-chat auto-reply text',s.autoReplyText || '',{type:'textarea',wide:true,max:500}) +
       '</div></div>';
