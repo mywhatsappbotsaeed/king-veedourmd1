@@ -115,7 +115,7 @@ function createServer() {
   const production = process.env.NODE_ENV === 'production';
   if (production && (
     !process.env.ADMIN_PASSWORD ||
-    process.env.ADMIN_PASSWORD.length < 16 ||
+    process.env.ADMIN_PASSWORD.length < 12 ||
     process.env.ADMIN_PASSWORD === 'change-this-password' ||
     process.env.ADMIN_PASSWORD.startsWith('replace-') ||
     !process.env.SESSION_SECRET ||
@@ -123,7 +123,7 @@ function createServer() {
     process.env.SESSION_SECRET === 'change-this-to-a-long-random-string' ||
     process.env.SESSION_SECRET.startsWith('replace-')
   )) {
-    throw new Error('Production security configuration is incomplete: set an ADMIN_PASSWORD of at least 16 characters and a random SESSION_SECRET of at least 32 characters.');
+    throw new Error('Production security configuration is incomplete: set an ADMIN_PASSWORD of at least 12 characters and a random SESSION_SECRET of at least 32 characters.');
   }
 
   const app = express();
