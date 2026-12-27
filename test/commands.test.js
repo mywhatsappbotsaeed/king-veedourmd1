@@ -86,3 +86,16 @@ test('owner authorization requires exact configured or paired number matches', (
   assert.equal(isOwner(message('9992348099999'), sock), false);
   store.removeSession(id);
 });
+
+test('all 24 original King Veedour commands remain registered', () => {
+  const original = [
+    'ping','alive','runtime','owner','prefix','setprefix','menu','help',
+    'autoreply','autoreact','autoread','autotyping','groupinfo','admins',
+    'tagall','promote','demote','welcome','goodbye','antilink','sticker',
+    'toimg','vv','play'
+  ];
+  for (const name of original) {
+    assert.ok(commands.registry.has(name), 'original command missing: .' + name);
+    assert.equal(typeof commands.registry.get(name).handler, 'function', 'original command has no handler: .' + name);
+  }
+});
