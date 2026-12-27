@@ -143,7 +143,7 @@ function register(register) {
         }
       } catch (error) {
         const reason = /decrypt|media.?key|empty media key|expired|not found|download|directPath/i.test(error.message)
-          ? 'WhatsApp blocked linked devices from downloading this view-once media (or it has already expired).'
+          ? 'Could not download this view-once media. Re-pair your bot session after updating so Android companion mode is active, and reply .vv before opening it.'
           : 'Could not process this media: ' + String(error.message || 'unknown error').slice(0, 180);
         await sock.sendMessage(jid, {
           text: box('VV FAILED', [reason, '📌 Ask the sender to share it as a normal photo or video if needed.'])
