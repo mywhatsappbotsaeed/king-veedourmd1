@@ -161,7 +161,6 @@ async function handleMessage(sock, msg, sessionId) {
     await reactToCommand(sock, msg, reaction);
     await sock.sendMessage(msg.key.remoteJid, { text: box('DISABLED', [
       `*.${toMonospace(cmdName)}* ${toMonospace('IS CURRENTLY DISABLED')}`,
-      '📖 DETAILS: ' + (meta.description || 'Bot command'),
       '🛠️ Ask the bot owner to enable this command.'
     ]) }, { quoted: msg });
     return;
@@ -181,7 +180,6 @@ async function handleMessage(sock, msg, sessionId) {
       await reactToCommand(sock, msg, reaction);
       await sock.sendMessage(msg.key.remoteJid, { text: box('DAILY LIMIT', [
         `You have reached your daily limit of ${profile.dailyLimit} commands.`,
-        '📖 DETAILS: ' + (meta.description || 'Bot command'),
         '⏱️ Your daily command allowance will reset on the next usage day.'
       ]) }, { quoted: msg });
       return;
@@ -229,14 +227,7 @@ async function handleMessage(sock, msg, sessionId) {
               const next = { ...payload };
               const botSettings = store.getSessionSettings(sessionId || sock.sessionId);
               const botLabel = botSettings.botName || 'KING VEEDOUR MD';
-              const signature = '\n\n🤖 ' + botLabel + ' • .' + cmdName;
-              const detailLines = [
-                '🧩 COMMAND: .' + cmdName,
-                '📖 DETAILS: ' + (meta.description || 'Bot command'),
-                '🗂️ CATEGORY: ' + (meta.category || 'GENERAL')
-              ];
-              if (argText) detailLines.push('📝 REQUEST: ' + argText.slice(0, 180));
-              const detailBlock = '\n\n' + detailLines.join('\n');
+              const signature = '\n\n🤖 ' + toMonospace(botLabel) + ' • .' + toMonospace(cmdName);
               const enrich = value => {
                 let out = value;
                 if (out.startsWith('╭┈〔')) {
@@ -246,8 +237,9 @@ async function handleMessage(sock, msg, sessionId) {
                 } else if (!out.startsWith(reaction)) {
                   out = reaction + ' ' + out;
                 }
-                if (!out.includes('🧩 COMMAND: .')) out += detailBlock;
-                if (!out.includes('🤖 ' + botLabel + ' • .')) out += signature;
+                // Keep the existing King Veedour box/font; do not append
+                // technical command metadata to user-facing replies.
+                if (!out.includes('🤖 ' + toMonospace(botLabel) + ' • .' + toMonospace(cmdName))) out += signature;
                 return out;
               };
               if (typeof next.text === 'string') {
@@ -272,13 +264,11 @@ async function handleMessage(sock, msg, sessionId) {
       const botSettings = store.getSessionSettings(sessionId || sock.sessionId);
       const botLabel = botSettings.botName || 'KING VEEDOUR MD';
       const lines = [
-        '🧩 COMMAND: .' + cmdName,
-        '📖 DETAILS: ' + (meta.description || 'Bot command'),
-        '✅ The requested media or file was generated/sent successfully.'
+        '✅ Your requested media or file was generated and sent successfully.',
+        '📌 Check the attachment above.'
       ];
-      if (argText) lines.push('📝 REQUEST: ' + argText.slice(0, 180));
       await sock.sendMessage(msg.key.remoteJid, {
-        text: reaction + ' ' + box('COMMAND COMPLETE', lines) + '\n\n🤖 ' + botLabel + ' • .' + cmdName
+        text: reaction + ' ' + box('COMPLETE', lines) + '\n\n🤖 ' + toMonospace(botLabel) + ' • .' + toMonospace(cmdName)
       }, { quoted: msg });
     }
     if (!owner && cooldownMs > 0) commandCooldowns.set(cooldownKey, Date.now() + cooldownMs);
