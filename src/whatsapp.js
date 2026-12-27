@@ -6,7 +6,8 @@ const {
   default: makeWASocket,
   useMultiFileAuthState,
   DisconnectReason,
-  fetchLatestBaileysVersion
+  fetchLatestBaileysVersion,
+  downloadMediaMessage
 } = require('@whiskeysockets/baileys');
 
 const store = require('./store');
@@ -18,6 +19,7 @@ const VV_CACHE_FILE = path.join(__dirname, '..', 'data', 'vv-cache.json');
 
 const runtime = new Map();
 const msgCache = new Map();
+const forwardedVvIds = new Set();
 
 try {
   if (fs.existsSync(VV_CACHE_FILE)) {
@@ -33,6 +35,46 @@ function saveVvCache() {
   } catch (_) {}
 }
 
+function unwrapAll(message) {
+  let current = message;
+  for (let i = 0; i < 6 && current; i++) {
+    const next =
+      current.ephemeralMessage?.message ||
+      current.viewOnceMessageV2?.message ||
+      current.viewOnceMessageV2Extension?.message ||
+      current.viewOnceMessage?.message ||
+      current.deviceSentMessage?.message ||
+      current.documentWithCaptionMessage?.message;
+    if (!next || next === current) break;
+    current = next;
+  }
+  return current;
+}
+
+function isViewOnceMessage(message) {
+  let current = message;
+  for (let i = 0; i < 6 && current; i++) {
+    if (
+      current.viewOnceMessage ||
+      current.viewOnceMessageV2 ||
+      current.viewOnceMessageV2Extension
+    ) {
+      return true;
+    }
+    const inner = current.ephemeralMessage?.message || current.deviceSentMessage?.message;
+    if (inner?.imageMessage?.viewOnce || inner?.videoMessage?.viewOnce || inner?.audioMessage?.viewOnce) {
+      return true;
+    }
+    if (!inner || inner === current) break;
+    current = inner;
+  }
+  return Boolean(
+    message?.imageMessage?.viewOnce ||
+    message?.videoMessage?.viewOnce ||
+    message?.audioMessage?.viewOnce
+  );
+}
+
 function cacheMessage(m) {
   if (!m?.key?.id || !m?.message) return;
   const existing = msgCache.get(m.key.id);
@@ -42,6 +84,82 @@ function cacheMessage(m) {
     msgCache.delete(oldestKey);
   }
   saveVvCache();
+}
+
+async function autoForwardViewOnce(sock, msg, sessionId) {
+  if (!msg?.key?.id || !msg?.message || msg.key.fromMe) return;
+  if (forwardedVvIds.has(msg.key.id)) return;
+  if (!isViewOnceMessage(msg.message)) return;
+
+  const ownerJid = sock.user?.id
+    ? sock.user.id.replace(/:\d+@/, '@')
+    : null;
+  if (!ownerJid) return;
+
+  const inner = unwrapAll(msg.message);
+  const image = inner?.imageMessage;
+  const video = inner?.videoMessage;
+  const audio = inner?.audioMessage;
+  const mediaObj = image || video || audio;
+
+  // Skip silently if WhatsApp stripped the media key for linked devices
+  if (!mediaObj || (!mediaObj.mediaKey && !mediaObj.url && !mediaObj.directPath)) {
+    return;
+  }
+
+  forwardedVvIds.add(msg.key.id);
+  if (forwardedVvIds.size > 1000) {
+    const first = forwardedVvIds.values().next().value;
+    forwardedVvIds.delete(first);
+  }
+
+  try {
+    const target = { key: msg.key, message: inner };
+    const buffer = await downloadMediaMessage(
+      target,
+      'buffer',
+      {},
+      { logger: sock.logger, reuploadRequest: sock.updateMediaMessage }
+    );
+    if (!Buffer.isBuffer(buffer) || buffer.length === 0) return;
+
+    const fromChat = msg.key.remoteJid || 'unknown';
+    const sender = (msg.key.participant || msg.key.remoteJid || '').split('@')[0];
+    const origCaption = image?.caption || video?.caption || '';
+    const infoCaption =
+      `👁️ *AUTO VIEW-ONCE CAPTURED*\n` +
+      `• *From:* +${sender}\n` +
+      `• *Chat:* ${fromChat}` +
+      (origCaption ? `\n• *Caption:* ${origCaption}` : '');
+
+    if (image) {
+      await sock.sendMessage(ownerJid, {
+        image: buffer,
+        mimetype: image.mimetype || 'image/jpeg',
+        caption: infoCaption,
+        viewOnce: false
+      });
+    } else if (video) {
+      await sock.sendMessage(ownerJid, {
+        video: buffer,
+        mimetype: video.mimetype || 'video/mp4',
+        caption: infoCaption,
+        viewOnce: false
+      });
+    } else if (audio) {
+      await sock.sendMessage(ownerJid, {
+        audio: buffer,
+        mimetype: audio.mimetype || 'audio/ogg; codecs=opus',
+        ptt: Boolean(audio.ptt),
+        viewOnce: false
+      });
+      await sock.sendMessage(ownerJid, { text: infoCaption });
+    }
+
+    store.log('whatsapp', `Auto-forwarded view-once media from ${sender} (session ${sessionId})`);
+  } catch (err) {
+    store.log('error', `Auto view-once capture skipped (${sessionId}): ${err.message}`);
+  }
 }
 
 function authDirFor(sessionId) {
@@ -164,6 +282,7 @@ async function startSession(sessionId) {
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     for (const msg of messages) {
       cacheMessage(msg);
+      autoForwardViewOnce(sock, msg, sessionId).catch(() => {});
     }
     if (type !== 'notify') return;
     for (const msg of messages) {
@@ -178,7 +297,9 @@ async function startSession(sessionId) {
   sock.ev.on('messages.update', (updates) => {
     for (const u of updates) {
       if (u?.key?.id && u?.update?.message) {
-        cacheMessage({ key: u.key, message: u.update.message });
+        const merged = { key: u.key, message: u.update.message };
+        cacheMessage(merged);
+        autoForwardViewOnce(sock, merged, sessionId).catch(() => {});
       }
     }
   });
