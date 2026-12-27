@@ -190,7 +190,7 @@ function createServer() {
       prefix: ['string', 3], autoReplyText: ['string', 500], welcomeText: ['string', 500],
       goodbyeText: ['string', 500], autoReactEmoji: ['string', 16]
     };
-    const booleans = ['autoReply', 'autoReact', 'autoRead', 'autoTyping', 'welcomeEnabled', 'goodbyeEnabled', 'antilink'];
+    const booleans = ['autoReply', 'autoReact', 'autoRead', 'autoTyping', 'autoViewStatus', 'autoReactStatus', 'welcomeEnabled', 'goodbyeEnabled', 'antilink'];
     const patch = {};
     for (const [key, [type, max]] of Object.entries(allowed)) {
       if (typeof input[key] === type) patch[key] = input[key].trim().slice(0, max);
