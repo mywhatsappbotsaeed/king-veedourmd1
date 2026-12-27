@@ -7,7 +7,8 @@ const group=j=>typeof j==='string'&&j.endsWith('@g.us');
 const ctx=m=>m.message?.extendedTextMessage?.contextInfo;
 const quoted=m=>{const x=ctx(m);if(!x?.quotedMessage)return null;return {key:{remoteJid:m.key.remoteJid,id:x.stanzaId,participant:x.participant,fromMe:false},message:x.quotedMessage};};
 const who=m=>ctx(m)?.mentionedJid?.[0]||ctx(m)?.participant;
-async function admin(s,j,id){const x=await s.groupMetadata(j);return x.participants.some(p=>p.id===id&&(p.admin==='admin'||p.admin==='superadmin'));}
+const normalizeJid=id=>String(id||'').replace(/:\\d+(?=@)/,'');
+async function admin(s,j,id){const x=await s.groupMetadata(j),target=normalizeJid(id);return x.participants.some(p=>normalizeJid(p.id)===target&&(p.admin==='admin'||p.admin==='superadmin'));}
 async function guard(s,m){const j=m.key.remoteJid;if(!group(j)){await send(s,m,'ERROR',['GROUPS ONLY']);return false;}if(!isOwner(m,s)&&!(await admin(s,j,m.key.participant||'').catch(()=>false))){await send(s,m,'DENIED',['GROUP ADMIN ONLY']);return false;}const bot=String(s.user?.id||'').split(':')[0];if(!(await admin(s,j,bot).catch(()=>false))){await send(s,m,'ERROR',['The bot must be a group admin.']);return false;}return true;}
 function register(reg){
 reg('grouplink',{category:'GROUP',description:'Get the group invite link',handler:async(s,m)=>{if(!group(m.key.remoteJid))return send(s,m,'ERROR',['GROUPS ONLY']);if(!isOwner(m,s)&&!(await admin(s,m.key.remoteJid,m.key.participant||'').catch(()=>false)))return send(s,m,'DENIED',['GROUP ADMIN ONLY']);const code=await s.groupInviteCode(m.key.remoteJid);return send(s,m,'GROUP LINK',['https://chat.whatsapp.com/'+code]);}});
