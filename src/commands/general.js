@@ -1,4 +1,6 @@
 const fs = require('fs');
+const os = require('os');
+const { performance } = require('perf_hooks');
 const store = require('../store');
 const { toMonospace, box } = require('../font');
 
@@ -24,12 +26,32 @@ function register(register) {
     category: 'GENERAL',
     description: 'Show bot response latency',
     handler: async (sock, msg) => {
-      const start = Date.now();
-      const sent = await sock.sendMessage(msg.key.remoteJid, { text: box('PONG', [`${toMonospace('CALCULATING')}...`]) }, { quoted: msg });
-      const latency = Date.now() - start;
-      const text = box('PONG', [`*${toMonospace('SPEED')}:* ${latency}ms`]);
-      await sock.sendMessage(msg.key.remoteJid, { text, edit: sent?.key }).catch(async () => {
-        await sock.sendMessage(msg.key.remoteJid, { text });
+      const startedAt = performance.now();
+      const settings = store.getSessionSettings(sock.sessionId);
+      const sent = await sock.sendMessage(msg.key.remoteJid, {
+        text: box('PONG', [`*${toMonospace('STATUS')}:* 🔄 Measuring WhatsApp response time...`])
+      }, { quoted: msg });
+      // Measures the time taken to submit a message through the WhatsApp socket.
+      const latency = Math.max(0, performance.now() - startedAt);
+      const speed = latency <= 100 ? '🚀 VERY FAST' : latency <= 250 ? '⚡ FAST' : latency <= 500 ? '🟢 GOOD' : latency <= 1000 ? '🟡 FAIR' : '🐢 SLOW';
+      const stats = store.getState().stats || {};
+      const uptime = fmtDuration(Math.max(0, Date.now() - (stats.startedAt || Date.now())));
+      const rssMb = (process.memoryUsage().rss / 1024 / 1024).toFixed(1);
+      const totalMemGb = (os.totalmem() / 1024 ** 3).toFixed(1);
+      const text = box('PONG', [
+        `*${toMonospace('STATUS')}:* 🟢 ONLINE`,
+        `*${toMonospace('LATENCY')}:* ⚡ ${latency.toFixed(2)} ms`,
+        `*${toMonospace('SPEED')}:* ${speed}`,
+        `*${toMonospace('CONNECTION')}:* 📶 WhatsApp connected`,
+        `*${toMonospace('BOT')}:* 🤖 ${settings.botName || 'KING VEEDOUR MD'}`,
+        `*${toMonospace('VERSION')}:* ${settings.version || 'N/A'}`,
+        `*${toMonospace('UPTIME')}:* ⏱️ ${uptime}`,
+        `*${toMonospace('MEMORY')}:* 🧠 ${rssMb} MB RAM used`,
+        `*${toMonospace('CPU CORES')}:* 💻 ${os.cpus().length}`,
+        `*${toMonospace('HOST RAM')}:* ${totalMemGb} GB`
+      ]);
+      await sock.sendMessage(msg.key.remoteJid, { text, edit: sent?.key }, { quoted: msg }).catch(async () => {
+        await sock.sendMessage(msg.key.remoteJid, { text }, { quoted: msg });
       });
     }
   });

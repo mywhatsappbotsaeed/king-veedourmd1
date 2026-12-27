@@ -45,6 +45,19 @@ function commandEmoji(name, category) {
     welcome:'🎉', goodbye:'👋', lock:'🔒', unlock:'🔓'
   };
   if (exact[name]) return exact[name];
+  const semantic = [
+    [/weather|forecast|climate/, '🌦️'], [/news|headline|article/, '📰'],
+    [/translate|language|dictionary|define/, '🌍'], [/music|song|play|audio|sound/, '🎵'],
+    [/video|movie|gif|meme|screenshot/, '🎬'], [/sticker|image|photo|blur|crop|rotate|pixel|enhance/, '🎨'],
+    [/group|member|admin|tag|mention|welcome|goodbye/, '👥'], [/ban|block|kick|remove|lock|restrict/, '🛡️'],
+    [/warn|report|bug|feedback|appeal/, '⚠️'], [/backup|restore|save|export|download|upload/, '💾'],
+    [/pair|session|connect|link|qr/, '🔗'], [/mode|privacy|security|password|secret|auth/, '🔐'],
+    [/calc|math|convert|currency|unit/, '🧮'], [/time|date|day|runtime|uptime|ping|alive/, '⏱️'],
+    [/ai|chat|ask|explain|summar|write|generate/, '🤖'], [/poll|vote|rank|leaderboard|stats|count/, '📊'],
+    [/auto|schedule|remind|timer|repeat/, '⚙️'], [/fun|joke|truth|dare|dice|coin|game|quote/, '🎲']
+  ];
+  const match = semantic.find(([pattern]) => pattern.test(name));
+  if (match) return match[1];
   const group = String(category || '').toUpperCase();
   if (group.includes('OWNER') || group.includes('ADMIN')) return '👑';
   if (group.includes('GROUP')) return '👥';
@@ -145,8 +158,12 @@ async function handleMessage(sock, msg, sessionId) {
   const reaction = commandEmoji(cmdName, meta.category);
 
   if (!store.isCommandEnabled(cmdName)) {
-    await reactToCommand(sock, msg, '⚠️');
-    await sock.sendMessage(msg.key.remoteJid, { text: box('DISABLED', [`*.${toMonospace(cmdName)}* ${toMonospace('IS CURRENTLY DISABLED')}`]) }, { quoted: msg });
+    await reactToCommand(sock, msg, reaction);
+    await sock.sendMessage(msg.key.remoteJid, { text: box('DISABLED', [
+      `*.${toMonospace(cmdName)}* ${toMonospace('IS CURRENTLY DISABLED')}`,
+      '📖 DETAILS: ' + (meta.description || 'Bot command'),
+      '🛠️ Ask the bot owner to enable this command.'
+    ]) }, { quoted: msg });
     return;
   }
 
@@ -161,15 +178,23 @@ async function handleMessage(sock, msg, sessionId) {
       store.updateUserProfile(senderId, { dailyUsageDate: today, dailyUsage: 0 });
     }
     if (Number(profile.dailyUsage) >= Number(profile.dailyLimit)) {
-      await reactToCommand(sock, msg, '⚠️');
-      await sock.sendMessage(msg.key.remoteJid, { text: box('DAILY LIMIT', [`You have reached your daily limit of ${profile.dailyLimit} commands.`]) }, { quoted: msg });
+      await reactToCommand(sock, msg, reaction);
+      await sock.sendMessage(msg.key.remoteJid, { text: box('DAILY LIMIT', [
+        `You have reached your daily limit of ${profile.dailyLimit} commands.`,
+        '📖 DETAILS: ' + (meta.description || 'Bot command'),
+        '⏱️ Your daily command allowance will reset on the next usage day.'
+      ]) }, { quoted: msg });
       return;
     }
   }
   const policy = store.getCommandPolicy(cmdName);
   if (!owner && !policy.allowedRoles.includes(role)) {
-    await reactToCommand(sock, msg, '🚫');
-    await sock.sendMessage(msg.key.remoteJid, { text: box('ACCESS DENIED', [`Your account role (${role}) cannot use .${cmdName}.`]) }, { quoted: msg });
+    await reactToCommand(sock, msg, reaction);
+    await sock.sendMessage(msg.key.remoteJid, { text: box('ACCESS DENIED', [
+      `Your account role (${role}) cannot use .${cmdName}.`,
+      '📖 DETAILS: ' + (meta.description || 'Bot command'),
+      '🔐 Contact the owner if you believe your access level is incorrect.'
+    ]) }, { quoted: msg });
     return;
   }
 
@@ -177,23 +202,62 @@ async function handleMessage(sock, msg, sessionId) {
   const cooldownKey = senderId + ':' + cmdName;
   const nextAllowedAt = commandCooldowns.get(cooldownKey) || 0;
   if (!owner && cooldownMs > 0 && Date.now() < nextAllowedAt) {
-    await reactToCommand(sock, msg, '⏳');
+    await reactToCommand(sock, msg, reaction);
     const remaining = Math.ceil((nextAllowedAt - Date.now()) / 1000);
-    await sock.sendMessage(msg.key.remoteJid, { text: box('COOLDOWN', [`Wait ${remaining} second(s) before using .${cmdName} again.`]) }, { quoted: msg });
+    await sock.sendMessage(msg.key.remoteJid, { text: box('COOLDOWN', [
+      `Wait ${remaining} second(s) before using .${cmdName} again.`,
+      '📖 DETAILS: ' + (meta.description || 'Bot command'),
+      '⏳ This cooldown helps keep command use fair and responsive.'
+    ]) }, { quoted: msg });
     return;
   }
 
   try {
-    // Add matching emojis to every command text response and media caption.
-    // Boxed messages already receive a title emoji from font.box().
+    // React immediately so the command-specific acknowledgement is visible
+    // while long-running commands (downloads, AI, media) are still working.
+    await reactToCommand(sock, msg, reaction);
+    let sentAnyReply = false;
+    let sentTextReply = false;
+    // Enrich every text/caption with the command's own purpose and invocation.
+    // Media-only commands receive a compact result note after the media.
     const commandSock = new Proxy(sock, {
       get(target, property) {
         if (property === 'sendMessage') {
           return async (jid, payload, options) => {
             if (payload && typeof payload === 'object' && !payload.react) {
+              sentAnyReply = true;
               const next = { ...payload };
-              if (typeof next.text === 'string' && !next.text.startsWith('╭┈〔') && !(next.text.codePointAt(0) > 0x2600)) next.text = reaction + ' ' + next.text;
-              if (typeof next.caption === 'string' && !(next.caption.codePointAt(0) > 0x2600)) next.caption = reaction + ' ' + next.caption;
+              const botSettings = store.getSessionSettings(sessionId || sock.sessionId);
+              const botLabel = botSettings.botName || 'KING VEEDOUR MD';
+              const signature = '\n\n🤖 ' + botLabel + ' • .' + cmdName;
+              const detailLines = [
+                '🧩 COMMAND: .' + cmdName,
+                '📖 DETAILS: ' + (meta.description || 'Bot command'),
+                '🗂️ CATEGORY: ' + (meta.category || 'GENERAL')
+              ];
+              if (argText) detailLines.push('📝 REQUEST: ' + argText.slice(0, 180));
+              const detailBlock = '\n\n' + detailLines.join('\n');
+              const enrich = value => {
+                let out = value;
+                if (out.startsWith('╭┈〔')) {
+                  const firstLineEnd = out.indexOf('\n');
+                  const firstLine = firstLineEnd < 0 ? out : out.slice(0, firstLineEnd);
+                  if (!firstLine.includes(reaction)) out = firstLine.replace('╭┈〔 ', '╭┈〔 ' + reaction + ' ') + (firstLineEnd < 0 ? '' : out.slice(firstLineEnd));
+                } else if (!out.startsWith(reaction)) {
+                  out = reaction + ' ' + out;
+                }
+                if (!out.includes('🧩 COMMAND: .')) out += detailBlock;
+                if (!out.includes('🤖 ' + botLabel + ' • .')) out += signature;
+                return out;
+              };
+              if (typeof next.text === 'string') {
+                sentTextReply = true;
+                next.text = enrich(next.text);
+              }
+              if (typeof next.caption === 'string') {
+                sentTextReply = true;
+                next.caption = enrich(next.caption);
+              }
               return target.sendMessage(jid, next, options);
             }
             return target.sendMessage(jid, payload, options);
@@ -204,7 +268,19 @@ async function handleMessage(sock, msg, sessionId) {
       }
     });
     await meta.handler(commandSock, msg, args, argText);
-    await reactToCommand(sock, msg, reaction);
+    if (sentAnyReply && !sentTextReply) {
+      const botSettings = store.getSessionSettings(sessionId || sock.sessionId);
+      const botLabel = botSettings.botName || 'KING VEEDOUR MD';
+      const lines = [
+        '🧩 COMMAND: .' + cmdName,
+        '📖 DETAILS: ' + (meta.description || 'Bot command'),
+        '✅ The requested media or file was generated/sent successfully.'
+      ];
+      if (argText) lines.push('📝 REQUEST: ' + argText.slice(0, 180));
+      await sock.sendMessage(msg.key.remoteJid, {
+        text: reaction + ' ' + box('COMMAND COMPLETE', lines) + '\n\n🤖 ' + botLabel + ' • .' + cmdName
+      }, { quoted: msg });
+    }
     if (!owner && cooldownMs > 0) commandCooldowns.set(cooldownKey, Date.now() + cooldownMs);
     if (!owner && Number(profile.dailyLimit) > 0) {
       store.updateUserProfile(senderId, { dailyUsageDate: today, dailyUsage: Number(profile.dailyUsage || 0) + 1 });
