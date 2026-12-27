@@ -8,6 +8,8 @@ function defaultSettings() {
     botName: process.env.BOT_NAME || 'King Veedour MD', ownerName: process.env.OWNER_NAME || 'King Veedour',
     ownerNumber: process.env.OWNER_NUMBER || '', prefix: process.env.PREFIX || '.',
     version: '5.0.0', language: 'en', mode: 'private', maintenance: false, autoReply: false,
+    aiModel: process.env.OPENAI_MODEL || 'gpt-4o-mini', loginMaxAttempts: 8, loginWindowMinutes: 15,
+    pairCreateLimit: 8, pairCreateWindowMinutes: 60, pairCodeLimit: 6, pairCodeWindowMinutes: 15,
     autoReplyText: 'Thanks for your message, I will get back to you soon.', autoReact: false,
     autoReactEmoji: '⚡', autoRead: false, autoTyping: false, autoViewStatus: false, autoReactStatus: false, welcomeEnabled: false,
     welcomeText: 'Welcome to the group, {user}! 🎉', goodbyeEnabled: false,
