@@ -108,7 +108,7 @@ async function handleMessage(sock, msg, sessionId) {
 
   try {
     await meta.handler(sock, msg, args, argText);
-    store.incCommandCount();
+    store.incCommandCount(cmdName, msg.key.participant || msg.key.remoteJid);
     store.log('command', `${cmdName} executed in ${msg.key.remoteJid}`);
   } catch (err) {
     store.log('command', `${cmdName} failed: ${err.message}`);
