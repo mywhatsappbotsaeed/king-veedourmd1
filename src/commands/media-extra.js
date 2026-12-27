@@ -4,7 +4,7 @@ const {box}=require('../font');
 function quoted(m){const c=m.message?.extendedTextMessage?.contextInfo;if(!c?.quotedMessage)return null;return {key:{remoteJid:m.key.remoteJid,id:c.stanzaId,participant:c.participant,fromMe:false},message:c.quotedMessage};}
 function register(reg){
  const imageTarget=m=>{const q=quoted(m);if(m.message?.imageMessage)return m;if(q?.message?.imageMessage)return q;return null;};
- const transform=(name,fn,description)=>reg(name,{category:'MEDIA',description,handler:async(s,m)=>{const t=imageTarget(m);if(!t)return s.sendMessage(m.key.remoteJid,{text:box('USAGE',['Attach or reply to an image, then use .'+name])},{quoted:m});const b=await downloadMediaMessage(t,'buffer',{});const out=await fn(sharp(b)).png().toBuffer();await s.sendMessage(m.key.remoteJid,{image:out,caption:name.toUpperCase()+' complete.'},{quoted:m});}});
+ const transform=(name,fn,description)=>reg(name,{category:'MEDIA',description,handler:async(s,m)=>{const t=imageTarget(m);if(!t)return s.sendMessage(m.key.remoteJid,{text:box('USAGE',['Attach or reply to an image, then use .'+name])},{quoted:m});const b=await downloadMediaMessage(t,'buffer',{});const image=await fn(sharp(b));const out=await image.png().toBuffer();await s.sendMessage(m.key.remoteJid,{image:out,caption:name.toUpperCase()+' complete.'},{quoted:m});}});
  transform('blur',x=>x.blur(8),'Blur an attached or replied image');
  transform('rotate',x=>x.rotate(90),'Rotate an image 90 degrees');
  transform('flip',x=>x.flip(),'Flip an image vertically');
