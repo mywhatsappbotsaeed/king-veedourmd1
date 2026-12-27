@@ -144,7 +144,7 @@ function register(register) {
           }, { quoted: msg });
         }
       } catch (error) {
-        const debugInfo = `cached=${Boolean(cached)} url=${Boolean(mediaObj?.url)} path=${Boolean(mediaObj?.directPath)} key=${Boolean(mediaObj?.mediaKey)}`;
+        const debugInfo = `store=${Boolean(sock.msgCache)} size=${sock.msgCache?.size ?? 0} cached=${Boolean(cached)} key=${Boolean(mediaObj?.mediaKey)}`;
         await sock.sendMessage(jid, {
           text: box('VV FAILED', [
             String(error?.message || error || 'unknown error').slice(0, 220),
