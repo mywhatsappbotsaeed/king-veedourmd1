@@ -93,4 +93,4 @@ function register(reg) {
   add('backup','OWNER','Send a JSON backup of bot settings (owner only)',async(s,m)=>{if(!isOwner(m,s))return send(s,m,'DENIED',['OWNER ONLY']);const b=Buffer.from(store.backup(),'utf8');return s.sendMessage(m.key.remoteJid,{document:b,mimetype:'application/json',fileName:'king-veedour-backup.json',caption:'Bot settings backup'},{quoted:m});});
   add('checkupdate','INFO','Check the latest repository commit',async(s,m)=>{const r=await fetch('https://api.github.com/repos/mywhatsappbotsaeed/king-veedourmd1/commits/main',{headers:{'Accept':'application/vnd.github+json'}});if(!r.ok)throw Error('Could not check GitHub updates');const x=await r.json();return send(s,m,'UPDATE CHECK',['Latest main commit: '+x.sha.slice(0,12),'Commit: '+(x.commit?.message||'No message').split('\\n')[0]]);});
 }
-module.exports={register};
+module.exports={register,calculate};
