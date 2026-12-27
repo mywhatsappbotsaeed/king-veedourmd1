@@ -8,6 +8,9 @@ on:
       - upgrade/multi-session-admin-panel
       - upgrade/colorful-admin-settings-v6
 
+permissions:
+  contents: write
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -17,9 +20,20 @@ jobs:
         with:
           node-version: 22.18
           cache: npm
+      - name: Refresh dependency lockfile
+        run: npm install --package-lock-only --ignore-scripts
       - run: npm ci
       - name: Audit dependency tree
         run: |
           npm audit --json > npm-audit.json || true
           node -e "const a=require('./npm-audit.json'); for (const [n,v] of Object.entries(a.vulnerabilities||{})) console.log(n, v.severity, v.range, 'fix:', JSON.stringify(v.fixAvailable))"
       - run: npm test
+      - name: Commit patched lockfile on upgrade branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/upgrade/colorful-admin-settings-v6'
+        run: |
+          if git diff --quiet -- package-lock.json; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add package-lock.json
+          git commit -m 'Update patched dependency lockfile'
+          git push
