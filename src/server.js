@@ -88,7 +88,7 @@ function createServer() {
     if (!consumePublicLimit(`create:${ip}`, 8, 60 * 60 * 1000)) {
       return res.status(429).json({ error: 'Too many pairing sessions from this network. Try again later.' });
     }
-    const maxSessions = Math.max(1, Math.min(Number(process.env.MAX_SESSIONS) || 50, 500));
+    const maxSessions = Math.max(1, Math.min(Number(store.getState().settings.maxSessions) || Number(process.env.MAX_SESSIONS) || 50, 500));
     if (store.listSessions().length >= maxSessions) {
       return res.status(429).json({ error: 'The bot has reached its session capacity. Contact the owner.' });
     }
@@ -178,7 +178,23 @@ function createServer() {
   });
 
   app.post('/api/settings', requireAuth, (req, res) => {
-    const updated = store.updateSettings(req.body || {});
+    const input = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    const allowed = {
+      botName: ['string', 40], ownerName: ['string', 40], ownerNumber: ['string', 20],
+      prefix: ['string', 3], autoReplyText: ['string', 500], welcomeText: ['string', 500],
+      goodbyeText: ['string', 500], autoReactEmoji: ['string', 16]
+    };
+    const booleans = ['autoReply', 'autoReact', 'autoRead', 'autoTyping', 'welcomeEnabled', 'goodbyeEnabled', 'antilink'];
+    const patch = {};
+    for (const [key, [type, max]] of Object.entries(allowed)) {
+      if (typeof input[key] === type) patch[key] = input[key].trim().slice(0, max);
+    }
+    for (const key of booleans) {
+      if (typeof input[key] === 'boolean') patch[key] = input[key];
+    }
+    if (Number.isInteger(input.maxSessions)) patch.maxSessions = Math.max(1, Math.min(input.maxSessions, 500));
+    if (patch.prefix !== undefined && !patch.prefix) return res.status(400).json({ error: 'Prefix cannot be empty.' });
+    const updated = store.updateSettings(patch);
     store.log('settings', 'Settings updated from dashboard');
     res.json(updated);
   });
