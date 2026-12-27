@@ -38,7 +38,10 @@ function getRuntime(sessionId) {
       authState: null,
       reconnectTimer: null,
       stopping: false,
-      transportReady: false
+      transportReady: false,
+      credsSavePromise: Promise.resolve(),
+      pairingPromise: null,
+      pairingCodeIssued: false
     });
   }
   return runtime.get(sessionId);
@@ -69,7 +72,6 @@ async function startSession(sessionId) {
   const sock = makeWASocket({
     version,
     auth: authState,
-    printQRInTerminal: false,
     logger: pino({ level: 'silent' }),
     browser: ['King Veedour MD', 'Chrome', '5.0.0'],
     syncFullHistory: false
@@ -77,7 +79,13 @@ async function startSession(sessionId) {
   rt.sock = sock;
   sock.sessionId = sessionId;
 
-  sock.ev.on('creds.update', saveCreds);
+  // Serialize credential writes so a 515 restart cannot race a partial auth write.
+  sock.ev.on('creds.update', () => {
+    rt.credsSavePromise = rt.credsSavePromise.then(() => saveCreds()).catch((err) => {
+      rt.lastError = 'Could not save WhatsApp credentials: ' + err.message;
+      store.log('error', 'Credential save failed for session ' + sessionId + ': ' + err.message);
+    });
+  });
 
   sock.ev.on('connection.update', (update) => {
     const { qr, connection, lastDisconnect } = update;
@@ -106,19 +114,25 @@ async function startSession(sessionId) {
           fs.rmSync(dir, { recursive: true, force: true });
         } catch (_) {}
       } else {
-        rt.state = 'DISCONNECTED';
+        const restartRequired = statusCode === DisconnectReason.restartRequired;
+        rt.state = restartRequired ? 'RESTARTING' : 'DISCONNECTED';
         rt.sock = null;
-        store.log('whatsapp', `Session ${sessionId} disconnected (code ${statusCode || 'unknown'}). Reconnecting...`);
+        store.log('whatsapp', restartRequired
+          ? 'Session ' + sessionId + ' received WhatsApp restart-required (515) after pairing. Saving credentials and reconnecting...'
+          : 'Session ' + sessionId + ' disconnected (code ' + (statusCode || 'unknown') + '). Reconnecting...');
         if (!rt.stopping && !rt.reconnectTimer) {
-          rt.reconnectTimer = setTimeout(() => {
+          rt.reconnectTimer = setTimeout(async () => {
             rt.reconnectTimer = null;
             if (rt.stopping || !store.getState().sessions[sessionId]) return;
-            startSession(sessionId).catch((e) => {
+            try {
+              await rt.credsSavePromise;
+              await startSession(sessionId);
+            } catch (e) {
               rt.lastError = e.message;
               rt.state = 'ERROR';
-              store.log('error', `Reconnect failed for session ${sessionId}: ${e.message}`);
-            });
-          }, 3000);
+              store.log('error', 'Reconnect failed for session ' + sessionId + ': ' + e.message);
+            }
+          }, restartRequired ? 500 : 3000);
           rt.reconnectTimer.unref?.();
         }
       }
@@ -154,24 +168,20 @@ async function startSession(sessionId) {
  */
 async function requestPairingCode(sessionId, phoneNumber) {
   const rt = getRuntime(sessionId);
-  if (!store.getState().sessions[sessionId] || !rt.sock) throw new Error('Session not initialized yet');
-  if (rt.authState?.creds?.registered) {
-    throw new Error('This session is already paired. Create a new session to pair a different number.');
-  }
-  const cleaned = phoneNumber.replace(/[^0-9]/g, '');
-  if (cleaned.length < 8 || cleaned.length > 15) throw new Error('Enter a full international phone number with 8–15 digits, e.g. 2348012345678');
+  const cleaned = String(phoneNumber || '').replace(/[^0-9]/g, '');
+  if (!store.getState().sessions[sessionId] || !rt.sock) throw new Error('WhatsApp session is not initialized yet. Please start a new pairing attempt.');
+  if (cleaned.length < 8 || cleaned.length > 15) throw new Error('Enter a full international phone number with 8–15 digits, including the country code.');
+  if (rt.authState?.creds?.registered) throw new Error('This WhatsApp session is already paired. Create a new session to link another number.');
+  if (rt.pairingCodeIssued) throw new Error('A pairing code has already been requested for this session. Start a new pairing attempt if it has expired.');
+  if (rt.pairingPromise) return rt.pairingPromise;
 
-  rt.state = 'PAIRING_REQUIRED';
-  rt.pendingPairingNumber = cleaned;
-  store.log('pairing', `Pairing code requested for +${cleaned} (session ${sessionId})`);
-
-  try {
-    // Do not call requestPairingCode against a socket that has only been
-    // constructed. Wait until Baileys has received WhatsApp's initial QR
-    // challenge (or the connection is already open).
+  const sock = rt.sock;
+  rt.pairingPromise = (async () => {
+    rt.state = 'CONNECTING';
+    rt.pendingPairingNumber = cleaned;
+    store.log('pairing', 'Waiting for WhatsApp pairing challenge for +' + cleaned + ' (session ' + sessionId + ')');
     if (!rt.transportReady) {
       await new Promise((resolve, reject) => {
-        const sock = rt.sock;
         let settled = false;
         const finish = (error) => {
           if (settled) return;
@@ -185,23 +195,34 @@ async function requestPairingCode(sessionId, phoneNumber) {
             rt.transportReady = true;
             finish();
           } else if (connection === 'close') {
-            finish(lastDisconnect?.error || new Error('WhatsApp closed the connection before pairing was ready.'));
+            finish(lastDisconnect?.error || new Error('WhatsApp closed before its pairing challenge was ready. Please try again.'));
           }
         };
-        const timer = setTimeout(() => finish(new Error('Timed out while connecting to WhatsApp. Please request a new code.')), 20000);
+        const timer = setTimeout(() => finish(new Error('WhatsApp took too long to prepare the pairing request. Please try again in a moment.')), 45000);
         sock.ev.on('connection.update', onUpdate);
         if (rt.transportReady) finish();
       });
     }
-    const code = await rt.sock.requestPairingCode(cleaned);
-    store.log('pairing', `Pairing code issued for +${cleaned} (session ${sessionId})`);
-    return code;
-  } catch (err) {
+    if (rt.sock !== sock || rt.stopping || !store.getState().sessions[sessionId]) {
+      throw new Error('WhatsApp disconnected before issuing the pairing code. Please start a new pairing attempt.');
+    }
+    if (sock.authState?.creds?.registered || rt.authState?.creds?.registered) {
+      throw new Error('This WhatsApp session is already registered. Check its connection status.');
+    }
+    rt.pairingCodeIssued = true;
+    rt.state = 'PAIRING_REQUIRED';
+    store.log('pairing', 'Requesting a real WhatsApp pairing code for +' + cleaned + ' (session ' + sessionId + ')');
+    const code = await sock.requestPairingCode(cleaned);
+    if (typeof code !== 'string' || !code.trim()) throw new Error('WhatsApp did not return a valid pairing code. Please try again.');
+    store.log('pairing', 'WhatsApp issued a pairing code for +' + cleaned + ' (session ' + sessionId + ')');
+    return code.replace(/\s+/g, '').toUpperCase();
+  })().catch((err) => {
     rt.state = 'ERROR';
     rt.lastError = err.message;
-    store.log('pairing', `Pairing request failed for +${cleaned} (session ${sessionId}): ${err.message}`);
+    store.log('pairing', 'Pairing request failed for +' + cleaned + ' (session ' + sessionId + '): ' + err.message);
     throw err;
-  }
+  }).finally(() => { rt.pairingPromise = null; });
+  return rt.pairingPromise;
 }
 
 function getStatus(sessionId) {
