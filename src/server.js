@@ -430,7 +430,7 @@ function createServer() {
   });
 
   function validUserJid(id) {
-    return typeof id === 'string' && /^[A-Za-z0-9._:-]{3,100}@(s\\.whatsapp\\.net|lid)$/i.test(id);
+    return typeof id === 'string' && /^[A-Za-z0-9._:-]{3,100}@(s\.whatsapp\.net|lid)$/i.test(id);
   }
 
   app.get('/api/admin/users', requireAuth, (req, res) => {
@@ -471,7 +471,7 @@ function createServer() {
 
   app.post('/api/admin/groups', requireAuth, (req, res) => {
     const groupId = String(req.body?.groupId || '').trim();
-    if (!/^[A-Za-z0-9._:-]{3,100}@g\\.us$/i.test(groupId)) return res.status(400).json({ error: 'Enter a valid WhatsApp group JID ending in @g.us.' });
+    if (!/^[A-Za-z0-9._:-]{3,100}@g\.us$/i.test(groupId)) return res.status(400).json({ error: 'Enter a valid WhatsApp group JID ending in @g.us.' });
     if (!store.getState().groups[groupId]) {
       store.getState().groups[groupId] = {};
       store.save();
@@ -493,7 +493,7 @@ function createServer() {
 
   app.post('/api/admin/groups/:groupId', requireAuth, (req, res) => {
     const groupId = req.params.groupId;
-    if (!/^[A-Za-z0-9._:-]{3,100}@g\\.us$/i.test(groupId)) return res.status(400).json({ error: 'Invalid WhatsApp group ID.' });
+    if (!/^[A-Za-z0-9._:-]{3,100}@g\.us$/i.test(groupId)) return res.status(400).json({ error: 'Invalid WhatsApp group ID.' });
     const input = req.body && typeof req.body === 'object' ? req.body : {};
     const current = store.getState().groups[groupId] || {};
     const patch = {};
