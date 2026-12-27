@@ -1,12 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
-const play = require('play-dl');
 const ffmpegPath = require('ffmpeg-static');
-const ffmpeg = require('fluent-ffmpeg');
 const { toMonospace, box } = require('../font');
-
-ffmpeg.setFfmpegPath(ffmpegPath);
 
 const YT_DLP_BIN = path.join('/tmp', 'yt-dlp');
 const YT_COOKIES_FILE = path.join('/tmp', 'yt-cookies.txt');
@@ -26,9 +22,19 @@ function formatViews(views) {
 
 function formatSeconds(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${m}:${String(r).padStart(2, '0')}`;
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (hrs > 0) return `${hrs}:${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  return `${mins}:${String(rem).padStart(2, '0')}`;
+}
+
+function formatUploadDate(raw) {
+  const s = String(raw || '');
+  if (/^\d{8}$/.test(s)) {
+    return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+  }
+  return s || 'N/A';
 }
 
 function sanitizeFileName(name) {
@@ -57,48 +63,88 @@ async function ensureYtDlp() {
   return YT_DLP_BIN;
 }
 
-function runYtDlp(bin, args, timeoutMs = 60000) {
+function runYtDlp(bin, args, timeoutMs = 75000) {
   return new Promise((resolve, reject) => {
-    execFile(bin, args, { timeout: timeoutMs, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile(bin, args, { timeout: timeoutMs, maxBuffer: 15 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) {
-        const msg = String(stderr || err.message || 'yt-dlp error').split('\n').filter(Boolean).slice(-2).join(' ');
-        return reject(new Error(msg.slice(0, 180)));
+        const msg = String(stderr || err.message || 'yt-dlp error')
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .slice(-2)
+          .join(' ');
+        return reject(new Error(msg.slice(0, 200)));
       }
       resolve(stdout);
     });
   });
 }
 
-// Strategy 1: Official standalone yt-dlp binary + ffmpeg-static (Full YouTube Audio)
-async function downloadViaYtDlp(videoUrl) {
+function commonYtDlpFlags() {
+  const flags = [
+    '--no-playlist',
+    '--no-warnings',
+    '--geo-bypass',
+    '--extractor-args', 'youtube:player_client=tv_embedded,web_safari,mweb,android_vr'
+  ];
+  if (process.env.YT_COOKIES && process.env.YT_COOKIES.trim()) {
+    fs.writeFileSync(YT_COOKIES_FILE, process.env.YT_COOKIES.trim());
+    flags.unshift(YT_COOKIES_FILE);
+    flags.unshift('--cookies');
+  }
+  return flags;
+}
+
+async function searchAndDownloadYouTube(query) {
   const bin = await ensureYtDlp();
-  const outTemplate = path.join('/tmp', `kv_audio_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.%(ext)s`);
+  const isUrl = /^https?:\/\//i.test(query.trim());
+  const target = isUrl ? query.trim() : `ytsearch1:${query.trim()} official audio`;
+
+  const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const outTemplate = path.join('/tmp', `kv_yt_${id}.%(ext)s`);
   const expectedMp3 = outTemplate.replace('%(ext)s', 'mp3');
 
   const args = [
-    '--no-playlist',
-    '--no-warnings',
+    ...commonYtDlpFlags(),
+    '--print-json',
     '--extract-audio',
     '--audio-format', 'mp3',
     '--audio-quality', '128K',
     '--ffmpeg-location', ffmpegPath,
-    '--extractor-args', 'youtube:player_client=tv_embedded,web_safari,mweb',
     '-o', outTemplate,
-    videoUrl
+    target
   ];
 
-  if (process.env.YT_COOKIES && process.env.YT_COOKIES.trim()) {
-    fs.writeFileSync(YT_COOKIES_FILE, process.env.YT_COOKIES.trim());
-    args.unshift(YT_COOKIES_FILE);
-    args.unshift('--cookies');
-  }
-
   try {
-    await runYtDlp(bin, args);
-    if (!fs.existsSync(expectedMp3)) throw new Error('MP3 output missing');
+    const stdout = await runYtDlp(bin, args);
+    const jsonLine = String(stdout || '')
+      .split('\n')
+      .map((l) => l.trim())
+      .find((l) => l.startsWith('{') && l.endsWith('}'));
+
+    const meta = jsonLine ? JSON.parse(jsonLine) : {};
+
+    if (!fs.existsSync(expectedMp3)) {
+      throw new Error('MP3 conversion output missing');
+    }
     const buffer = fs.readFileSync(expectedMp3);
-    if (buffer.length < 4096) throw new Error('Empty MP3 file');
-    return buffer;
+    if (buffer.length < 4096) {
+      throw new Error('Downloaded audio file was empty');
+    }
+
+    const videoUrl = meta.webpage_url || (meta.id ? buildUrl(['https', '://', 'youtube.com', '/watch?v=', meta.id]) : '');
+    const thumbnail = meta.thumbnail || (Array.isArray(meta.thumbnails) && meta.thumbnails.length ? meta.thumbnails[meta.thumbnails.length - 1]?.url : null);
+
+    return {
+      buffer,
+      title: meta.track || meta.title || query,
+      artist: meta.artist || meta.creator || meta.uploader || meta.channel || 'Unknown Artist',
+      durationRaw: meta.duration_string || formatSeconds(meta.duration),
+      views: formatViews(meta.view_count),
+      uploadedAt: formatUploadDate(meta.upload_date),
+      thumbnail,
+      url: videoUrl
+    };
   } finally {
     try {
       if (fs.existsSync(expectedMp3)) fs.unlinkSync(expectedMp3);
@@ -106,83 +152,8 @@ async function downloadViaYtDlp(videoUrl) {
   }
 }
 
-// Strategy 2: Official Audius Open Music API (Full Songs, Keyless, No IP Block)
-async function downloadViaAudius(query) {
-  const searchUrl = new URL(buildUrl(['https', '://', 'api.audius.co', '/v1/tracks/search']));
-  searchUrl.searchParams.set('query', query);
-  searchUrl.searchParams.set('app_name', 'KingVeedourMD');
-
-  const res = await fetch(searchUrl.toString(), {
-    headers: { 'Accept': 'application/json', 'User-Agent': 'KingVeedourMD/5.0' }
-  });
-  if (!res.ok) throw new Error(`Audius HTTP ${res.status}`);
-  const json = await res.json();
-  const tracks = Array.isArray(json?.data) ? json.data : [];
-  const track = tracks.find((t) => t && t.id && t.is_streamable !== false);
-  if (!track) throw new Error('No streamable track on Audius');
-
-  const streamUrl = new URL(buildUrl(['https', '://', 'api.audius.co', `/v1/tracks/${encodeURIComponent(track.id)}/stream`]));
-  streamUrl.searchParams.set('app_name', 'KingVeedourMD');
-
-  const audioRes = await fetch(streamUrl.toString(), {
-    redirect: 'follow',
-    headers: { 'User-Agent': 'KingVeedourMD/5.0' }
-  });
-  if (!audioRes.ok) throw new Error(`Audius stream ${audioRes.status}`);
-  const buffer = Buffer.from(await audioRes.arrayBuffer());
-  if (buffer.length < 4096) throw new Error('Empty Audius audio');
-
-  const art = track.artwork || {};
-  const thumbnail = art['1000x1000'] || art['480x480'] || art['150x150'] || null;
-  const permalink = track.permalink
-    ? buildUrl(['https', '://', 'audius.co', track.permalink])
-    : buildUrl(['https', '://', 'audius.co']);
-
-  return {
-    buffer,
-    title: track.title || query,
-    artist: track.user?.name || track.user?.handle || 'Unknown Artist',
-    durationRaw: formatSeconds(track.duration),
-    views: formatViews(track.play_count),
-    uploadedAt: track.release_date ? String(track.release_date).slice(0, 10) : 'N/A',
-    thumbnail,
-    url: permalink
-  };
-}
-
 async function searchAndDownload(query) {
-  let ytInfo = null;
-  try {
-    const results = await play.search(query, { limit: 1, source: { youtube: 'video' } });
-    if (Array.isArray(results) && results[0]?.url) ytInfo = results[0];
-  } catch (_) {}
-
-  let ytErrMsg = 'No YouTube search result';
-  if (ytInfo) {
-    try {
-      const buffer = await downloadViaYtDlp(ytInfo.url);
-      const thumbs = Array.isArray(ytInfo.thumbnails) ? ytInfo.thumbnails : [];
-      const thumbnail = thumbs.length ? thumbs[thumbs.length - 1]?.url : null;
-      return {
-        buffer,
-        title: ytInfo.title || 'Unknown Title',
-        artist: ytInfo.channel?.name || 'Unknown Artist',
-        durationRaw: ytInfo.durationRaw || '0:00',
-        views: formatViews(ytInfo.views),
-        uploadedAt: ytInfo.uploadedAt || 'N/A',
-        thumbnail,
-        url: ytInfo.url
-      };
-    } catch (err) {
-      ytErrMsg = err.message;
-    }
-  }
-
-  try {
-    return await downloadViaAudius(query);
-  } catch (audiusErr) {
-    throw new Error(`YT: ${ytErrMsg} | Audius: ${audiusErr.message}`);
-  }
+  return await searchAndDownloadYouTube(query);
 }
 
 async function sendTrackWithDetails(sock, msg, query, cmdLabel) {
