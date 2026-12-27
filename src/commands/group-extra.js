@@ -3,7 +3,19 @@ const { box } = require('../font');
 const groupOnly = (jid) => typeof jid === 'string' && jid.endsWith('@g.us');
 const normalizeJid=id=>String(id||'').replace(/:\\d+(?=@)/,'');
 async function admin(sock,jid,who){const m=await sock.groupMetadata(jid),target=normalizeJid(who);const p=m.participants.find(x=>normalizeJid(x.id)===target);return !!p&&(p.admin==='admin'||p.admin==='superadmin');}
-async function botAdmin(sock,jid){return admin(sock,jid,sock.user?.id?.replace(/:\d+/,''));}
+async function botAdmin(sock,jid){
+  const metadata=await sock.groupMetadata(jid);
+  const user=sock.user||{};
+  const identities=[user.id,user.lid,user.phoneNumber].filter(Boolean).map(normalizeJid);
+  const phone=user.phoneNumber||(String(user.id||'').endsWith('@s.whatsapp.net')?user.id:null);
+  if(phone&&sock.signalRepository?.lidMapping?.getLIDForPN){
+    try{const lid=await sock.signalRepository.lidMapping.getLIDForPN(normalizeJid(phone));if(lid)identities.push(normalizeJid(lid));}catch(_){}
+  }
+  return metadata.participants.some(p=>
+    [p.id,p.lid,p.phoneNumber].filter(Boolean).some(id=>identities.includes(normalizeJid(id)))&&
+    (p.admin==='admin'||p.admin==='superadmin')
+  );
+}
 const reply=(s,m,t,a)=>s.sendMessage(m.key.remoteJid,{text:box(t,a)},{quoted:m});
 const target=(m)=>m.message?.extendedTextMessage?.contextInfo?.mentionedJid?.[0]||m.message?.extendedTextMessage?.contextInfo?.participant;
 async function allowed(s,m){const j=m.key.remoteJid;if(!groupOnly(j)){await reply(s,m,'ERROR',['GROUPS ONLY']);return false;}if(!(await admin(s,j,m.key.participant||m.key.remoteJid).catch(()=>false))&&!isOwner(m,s)){await reply(s,m,'DENIED',['GROUP ADMIN ONLY']);return false;}if(!(await botAdmin(s,j).catch(()=>false))){await reply(s,m,'ERROR',['Make the bot a group admin first.']);return false;}return true;}
