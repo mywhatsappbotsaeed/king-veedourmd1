@@ -114,7 +114,7 @@ async function handleMessage(sock, msg, sessionId) {
 
   const owner = isOwner(msg, sock);
   const profile = store.getUserProfile(senderId);
-  const role = Number(profile.premiumUntil) > Date.now() ? 'premium' : (profile.role || 'member');
+  const role = profile.role === 'admin' ? 'admin' : (profile.role === 'premium' && (!profile.premiumUntil || Number(profile.premiumUntil) > Date.now()) ? 'premium' : 'member');
   const policy = store.getCommandPolicy(cmdName);
   if (!owner && !policy.allowedRoles.includes(role)) {
     await sock.sendMessage(msg.key.remoteJid, { text: box('ACCESS DENIED', [`Your account role (${role}) cannot use .${cmdName}.`]) }, { quoted: msg });
