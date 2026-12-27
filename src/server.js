@@ -469,6 +469,17 @@ function createServer() {
     res.json({ userId, ...profile });
   });
 
+  app.post('/api/admin/groups', requireAuth, (req, res) => {
+    const groupId = String(req.body?.groupId || '').trim();
+    if (!/^[A-Za-z0-9._:-]{3,100}@g\\.us$/i.test(groupId)) return res.status(400).json({ error: 'Enter a valid WhatsApp group JID ending in @g.us.' });
+    if (!store.getState().groups[groupId]) {
+      store.getState().groups[groupId] = {};
+      store.save();
+      store.log('groups', 'Group added to dashboard management: ' + groupId);
+    }
+    res.json({ groupId, ...store.getState().groups[groupId] });
+  });
+
   app.get('/api/admin/groups', requireAuth, (req, res) => {
     const groups = store.getState().groups || {};
     res.json(Object.entries(groups).map(([groupId, config]) => ({
