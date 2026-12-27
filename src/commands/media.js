@@ -360,6 +360,31 @@ function register(register) {
       }
     }
   });
+
+  register('sreact', {
+    category: 'MEDIA',
+    description: 'React to a replied message with a random emoji',
+    handler: async (sock, msg) => {
+      const jid = msg.key.remoteJid;
+      const quoted = getQuoted(msg);
+      if (!quoted) {
+        return sock.sendMessage(jid, {
+          text: box('SREACT USAGE', [
+            '💬 Reply directly to a message with .sreact',
+            '🎲 The bot will react to that message with a random emoji.',
+            '📌 WhatsApp does not support sticker images as native message reactions.'
+          ])
+        }, { quoted: msg });
+      }
+
+      const reactions = ['❤️', '😂', '😍', '🔥', '😭', '😮', '👏', '💯', '🥰', '🤣', '🤔', '🙏', '✨', '😎', '🙌'];
+      const emoji = reactions[Math.floor(Math.random() * reactions.length)];
+      await sock.sendMessage(jid, {
+        react: { text: emoji, key: quoted.key }
+      });
+    }
+  });
+
 }
 
 module.exports = { register };
