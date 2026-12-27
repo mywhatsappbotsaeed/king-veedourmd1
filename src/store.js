@@ -1,6 +1,7 @@
 // Simple, dependency-free JSON file store.
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const DB_FILE = process.env.DB_FILE || path.join(__dirname, '..', 'data', 'store.json');
 
 function defaultSettings() {
@@ -19,7 +20,7 @@ function defaultSettings() {
 function defaultState() {
   return {
     settings: { ...defaultSettings(), maxSessions: Math.max(1, Math.min(Number(process.env.MAX_SESSIONS) || 50, 500)) },
-    sessionSettings: {}, commands: {}, commandPolicies: {}, users: {}, groups: {}, sessions: {}, scheduledJobs: [], logs: [],
+    sessionSettings: {}, commands: {}, commandPolicies: {}, users: {}, secrets: {}, groups: {}, sessions: {}, scheduledJobs: [], logs: [],
     stats: { startedAt: Date.now(), commandsExecuted: 0, commandStats: {}, userStats: {} }
   };
 }
@@ -35,6 +36,7 @@ function load() {
       state.stats.userStats = state.stats.userStats || {};
       state.sessionSettings = parsed.sessionSettings || {};
       state.users = parsed.users || {};
+      state.secrets = parsed.secrets || {};
       state.commandPolicies = parsed.commandPolicies || {};
       state.scheduledJobs = Array.isArray(parsed.scheduledJobs) ? parsed.scheduledJobs : [];
       // Migrate old global automation values into each existing session once.
@@ -61,6 +63,32 @@ function log(type, message) { state.logs.unshift({ time: Date.now(), type, messa
 function incCommandCount(name, user) { state.stats.commandsExecuted += 1; if (name) state.stats.commandStats[name] = (state.stats.commandStats[name] || 0) + 1; if (user) state.stats.userStats[user] = (state.stats.userStats[user] || 0) + 1; save(); }
 function setCommandEnabled(name, enabled) { state.commands[name] = { ...(state.commands[name] || {}), enabled }; save(); }
 function isCommandEnabled(name) { const c = state.commands[name]; return !c || c.enabled !== false; }
+function setSecret(name, value, masterKey) {
+  if (typeof masterKey !== 'string' || masterKey.length < 32) throw new Error('A stable SESSION_SECRET of at least 32 characters is required to encrypt integration credentials.');
+  if (typeof value !== 'string' || !value || value.length > 1000) throw new Error('Secret value must contain 1–1000 characters.');
+  const key = crypto.createHash('sha256').update(masterKey).digest();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const ciphertext = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+  state.secrets[name] = { iv: iv.toString('base64'), tag: cipher.getAuthTag().toString('base64'), ciphertext: ciphertext.toString('base64') };
+  save();
+}
+function getSecret(name, masterKey) {
+  const record = state.secrets?.[name];
+  if (!record || typeof masterKey !== 'string' || masterKey.length < 32) return null;
+  try {
+    const key = crypto.createHash('sha256').update(masterKey).digest();
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(record.iv, 'base64'));
+    decipher.setAuthTag(Buffer.from(record.tag, 'base64'));
+    return Buffer.concat([decipher.update(Buffer.from(record.ciphertext, 'base64')), decipher.final()]).toString('utf8');
+  } catch (_) { return null; }
+}
+function deleteSecret(name) {
+  if (state.secrets && Object.prototype.hasOwnProperty.call(state.secrets, name)) {
+    delete state.secrets[name];
+    save();
+  }
+}
 function getUserProfile(userId) {
   return { role: 'member', banned: false, premiumUntil: 0, dailyLimit: 0, ...(state.users[userId] || {}) };
 }
@@ -84,6 +112,6 @@ function listSessions() { return Object.values(state.sessions); }
 function addScheduledJob(job) { state.scheduledJobs = Array.isArray(state.scheduledJobs) ? state.scheduledJobs : []; state.scheduledJobs.push(job); save(); return job; }
 function removeScheduledJob(id) { state.scheduledJobs = (state.scheduledJobs || []).filter(job => job.id !== id); save(); }
 function removeScheduledJobsForSession(sessionId) { state.scheduledJobs = (state.scheduledJobs || []).filter(job => job.sessionId !== sessionId); save(); }
-function backup() { return JSON.stringify(state, null, 2); }
-function restore(json) { const parsed = JSON.parse(json); state = { ...defaultState(), ...parsed }; state.stats = { ...defaultState().stats, ...(parsed.stats || {}) }; state.stats.commandStats = state.stats.commandStats || {}; state.stats.userStats = state.stats.userStats || {}; state.sessionSettings = parsed.sessionSettings || {}; state.scheduledJobs = Array.isArray(parsed.scheduledJobs) ? parsed.scheduledJobs : []; save(); }
-module.exports = { load, save, getState, updateSettings, getSessionSettings, updateSessionSettings, log, incCommandCount, setCommandEnabled, isCommandEnabled, getUserProfile, updateUserProfile, getCommandPolicy, updateCommandPolicy, addSession, updateSession, removeSession, listSessions, addScheduledJob, removeScheduledJob, removeScheduledJobsForSession, backup, restore };
+function backup() { return JSON.stringify({ ...state, secrets: {} }, null, 2); }
+function restore(json) { const parsed = JSON.parse(json); const existingSecrets = state.secrets || {}; state = { ...defaultState(), ...parsed, secrets: existingSecrets }; state.stats = { ...defaultState().stats, ...(parsed.stats || {}) }; state.stats.commandStats = state.stats.commandStats || {}; state.stats.userStats = state.stats.userStats || {}; state.sessionSettings = parsed.sessionSettings || {}; state.scheduledJobs = Array.isArray(parsed.scheduledJobs) ? parsed.scheduledJobs : []; save(); }
+module.exports = { load, save, getState, updateSettings, getSessionSettings, updateSessionSettings, log, incCommandCount, setCommandEnabled, isCommandEnabled, getUserProfile, updateUserProfile, getCommandPolicy, updateCommandPolicy, setSecret, getSecret, deleteSecret, addSession, updateSession, removeSession, listSessions, addScheduledJob, removeScheduledJob, removeScheduledJobsForSession, backup, restore };
