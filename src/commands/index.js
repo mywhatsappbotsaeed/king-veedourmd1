@@ -2,6 +2,7 @@ const store = require('../store');
 const general = require('./general');
 const group = require('./group');
 const media = require('./media');
+const mediaExtra = require('./media-extra');
 const downloader = require('./downloader');
 const extended = require('./extended');
 const groupExtra = require('./group-extra');
@@ -16,7 +17,7 @@ function register(name, meta) {
   registry.set(name, meta);
 }
 
-[general, group, media, downloader, extended, groupExtra, groupTools].forEach((mod) => mod.register(register));
+[general, group, media, downloader, extended, groupExtra, groupTools, mediaExtra].forEach((mod) => mod.register(register));
 
 function listCommands() {
   return Array.from(registry.entries()).map(([name, meta]) => ({
