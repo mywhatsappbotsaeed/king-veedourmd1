@@ -8,7 +8,7 @@ const extended = require('./extended');
 const groupExtra = require('./group-extra');
 const groupTools = require('./group-tools');
 const { checkAntilink } = require('./group');
-const { toMonospace, box } = require('../font');
+const { toMonospace, formatText, box } = require('../font');
 const { isOwner } = require('./general');
 
 // name -> { category, description, handler(sock, msg, args, text) }
@@ -190,7 +190,6 @@ async function handleMessage(sock, msg, sessionId) {
     await reactToCommand(sock, msg, reaction);
     await sock.sendMessage(msg.key.remoteJid, { text: box('ACCESS DENIED', [
       `Your account role (${role}) cannot use .${cmdName}.`,
-      '📖 DETAILS: ' + (meta.description || 'Bot command'),
       '🔐 Contact the owner if you believe your access level is incorrect.'
     ]) }, { quoted: msg });
     return;
@@ -204,7 +203,6 @@ async function handleMessage(sock, msg, sessionId) {
     const remaining = Math.ceil((nextAllowedAt - Date.now()) / 1000);
     await sock.sendMessage(msg.key.remoteJid, { text: box('COOLDOWN', [
       `Wait ${remaining} second(s) before using .${cmdName} again.`,
-      '📖 DETAILS: ' + (meta.description || 'Bot command'),
       '⏳ This cooldown helps keep command use fair and responsive.'
     ]) }, { quoted: msg });
     return;
@@ -229,7 +227,7 @@ async function handleMessage(sock, msg, sessionId) {
               const botLabel = botSettings.botName || 'KING VEEDOUR MD';
               const signature = '\n\n🤖 ' + toMonospace(botLabel) + ' • .' + toMonospace(cmdName);
               const enrich = value => {
-                let out = value;
+                let out = formatText(value);
                 if (out.startsWith('╭┈〔')) {
                   const firstLineEnd = out.indexOf('\n');
                   const firstLine = firstLineEnd < 0 ? out : out.slice(0, firstLineEnd);
