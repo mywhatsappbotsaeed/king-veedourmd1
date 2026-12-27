@@ -119,6 +119,18 @@ async function handleMessage(sock, msg, sessionId) {
   const owner = isOwner(msg, sock);
   const profile = store.getUserProfile(senderId);
   const role = profile.role === 'admin' ? 'admin' : (profile.role === 'premium' && (!profile.premiumUntil || Number(profile.premiumUntil) > Date.now()) ? 'premium' : 'member');
+  const today = new Date().toISOString().slice(0, 10);
+  if (!owner && Number(profile.dailyLimit) > 0) {
+    if (profile.dailyUsageDate !== today) {
+      profile.dailyUsageDate = today;
+      profile.dailyUsage = 0;
+      store.updateUserProfile(senderId, { dailyUsageDate: today, dailyUsage: 0 });
+    }
+    if (Number(profile.dailyUsage) >= Number(profile.dailyLimit)) {
+      await sock.sendMessage(msg.key.remoteJid, { text: box('DAILY LIMIT', [`You have reached your daily limit of ${profile.dailyLimit} commands.`]) }, { quoted: msg });
+      return;
+    }
+  }
   const policy = store.getCommandPolicy(cmdName);
   if (!owner && !policy.allowedRoles.includes(role)) {
     await sock.sendMessage(msg.key.remoteJid, { text: box('ACCESS DENIED', [`Your account role (${role}) cannot use .${cmdName}.`]) }, { quoted: msg });
@@ -137,6 +149,9 @@ async function handleMessage(sock, msg, sessionId) {
   try {
     await meta.handler(sock, msg, args, argText);
     if (!owner && cooldownMs > 0) commandCooldowns.set(cooldownKey, Date.now() + cooldownMs);
+    if (!owner && Number(profile.dailyLimit) > 0) {
+      store.updateUserProfile(senderId, { dailyUsageDate: today, dailyUsage: Number(profile.dailyUsage || 0) + 1 });
+    }
     store.incCommandCount(cmdName, senderId);
     store.log('command', `${cmdName} executed in ${msg.key.remoteJid}`);
   } catch (err) {
