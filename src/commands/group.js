@@ -18,7 +18,7 @@ async function checkAntilink(sock, msg, text) {
   if (!settings.antilink && !groupSettings.antilink) return false;
   if (!LINK_REGEX.test(text)) return false;
   const approved = groupSettings.approvedLinks || [];
-  const links = text.match(/(?:https?:\\/\\/)?(?:chat\\.whatsapp\\.com\\/|[a-z0-9.-]+\\.[a-z]{2,}[^\\s]*)/gi) || [];
+  const links = text.match(/(?:https?:\/\/)?(?:chat\.whatsapp\.com\/|[a-z0-9.-]+\.[a-z]{2,}[^\s]*)/gi) || [];
   const unapproved = links.some((link) => { try { const host = new URL(link.startsWith('http') ? link : 'https://' + link).hostname.toLowerCase(); return !approved.includes(host); } catch (_) { return true; } });
   if (!unapproved) return false;
 
