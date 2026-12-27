@@ -104,24 +104,35 @@ async function makeImageSticker(buffer) {
 
 async function makeVideoFromSticker(buffer) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'king-tovid-'));
-  const input = path.join(dir, 'input.webp');
+  const input = path.join(dir, 'input.png');
   const output = path.join(dir, 'output.mp4');
   try {
-    await fs.writeFile(input, buffer);
+    // Decode the sticker with Sharp first. This also handles animated WebP
+    // safely by taking its first frame instead of letting FFmpeg loop forever.
+    const frame = await sharp(buffer, { animated: false, failOn: 'none' })
+      .rotate()
+      .resize(512, 512, {
+        fit: 'contain',
+        background: { r: 0, g: 0, b: 0, alpha: 1 }
+      })
+      .png()
+      .toBuffer();
+    await fs.writeFile(input, frame);
     await runFfmpeg([
       '-hide_banner', '-loglevel', 'error', '-y',
-      '-stream_loop', '-1', '-i', input,
-      '-t', '5',
+      '-loop', '1', '-framerate', '24', '-i', input,
+      '-t', '4',
       '-an',
-      '-vf', 'fps=24,scale=720:720:force_original_aspect_ratio=decrease,pad=720:720:(ow-iw)/2:(oh-ih)/2:color=black,format=yuv420p',
+      '-vf', 'scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=black,format=yuv420p',
       '-c:v', 'libx264',
-      '-preset', 'veryfast',
-      '-crf', '25',
+      '-threads', '1',
+      '-preset', 'ultrafast',
+      '-crf', '28',
       '-movflags', '+faststart',
       output
     ]);
     const result = await fs.readFile(output);
-    if (!result.length) throw new Error('The converted video is empty.');
+    if (result.length < 1000) throw new Error('The converted video is empty or incomplete.');
     return result;
   } finally {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
