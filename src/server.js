@@ -289,8 +289,10 @@ function createServer() {
 
   app.post('/api/commands/:name/toggle', requireAuth, (req, res) => {
     const { name } = req.params;
-    const { enabled } = req.body;
-    store.setCommandEnabled(name, !!enabled);
+    const { enabled } = req.body || {};
+    if (!registry.has(name)) return res.status(404).json({ error: 'Unknown command.' });
+    if (typeof enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be a boolean.' });
+    store.setCommandEnabled(name, enabled);
     store.log('settings', `Command ${name} ${enabled ? 'enabled' : 'disabled'}`);
     res.json({ ok: true });
   });
