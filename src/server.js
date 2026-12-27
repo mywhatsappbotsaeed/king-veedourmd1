@@ -460,6 +460,10 @@ function createServer() {
       patch.premiumUntil = input.premiumDays === 0 ? 0 : Date.now() + input.premiumDays * 86400000;
       if (input.premiumDays > 0 && patch.role !== 'admin') patch.role = 'premium';
     }
+    if (input.dailyLimit !== undefined) {
+      if (!Number.isInteger(input.dailyLimit) || input.dailyLimit < 0 || input.dailyLimit > 10000) return res.status(400).json({ error: 'Daily command limit must be between 0 and 10000.' });
+      patch.dailyLimit = input.dailyLimit;
+    }
     if (input.note !== undefined) {
       if (typeof input.note !== 'string') return res.status(400).json({ error: 'Note must be text.' });
       patch.note = input.note.slice(0, 200);
