@@ -14,8 +14,13 @@ async function checkAntilink(sock, msg, text) {
   const jid = msg.key.remoteJid;
   if (!jid?.endsWith('@g.us')) return false;
   const settings = store.getSessionSettings(sock.sessionId);
-  if (!settings.antilink) return false;
+  const groupSettings = store.getState().groups[jid] || {};
+  if (!settings.antilink && !groupSettings.antilink) return false;
   if (!LINK_REGEX.test(text)) return false;
+  const approved = groupSettings.approvedLinks || [];
+  const links = text.match(/(?:https?:\/\/)?(?:chat\.whatsapp\.com\/|[a-z0-9.-]+\.[a-z]{2,}[^\s]*)/gi) || [];
+  const unapproved = links.some((link) => { try { const host = new URL(link.startsWith('http') ? link : 'https://' + link).hostname.toLowerCase(); return !approved.includes(host); } catch (_) { return true; } });
+  if (!unapproved) return false;
 
   const sender = msg.key.participant || msg.key.remoteJid;
   const senderIsAdmin = await isSenderAdmin(sock, jid, sender).catch(() => false);
@@ -100,7 +105,8 @@ function register(register) {
       if (!jid.endsWith('@g.us')) return sock.sendMessage(jid, { text: box('ERROR', [toMonospace('GROUPS ONLY')]) }, { quoted: msg });
       const senderIsAdmin = await isSenderAdmin(sock, jid, msg.key.participant).catch(() => false);
       if (!senderIsAdmin && !isOwner(msg, sock)) return sock.sendMessage(jid, { text: box('DENIED', [toMonospace('ADMINS ONLY')]) }, { quoted: msg });
-      const target = msg.message.extendedTextMessage?.contextInfo?.participant;
+      const ctx = msg.message?.extendedTextMessage?.contextInfo;
+      const target = ctx?.mentionedJid?.[0] || ctx?.participant;
       if (!target) return sock.sendMessage(jid, { text: box('USAGE', [toMonospace('REPLY TO A MEMBER')]) }, { quoted: msg });
       const res = await sock.groupParticipantsUpdate(jid, [target], 'promote');
       const ok = res?.[0]?.status === '200';

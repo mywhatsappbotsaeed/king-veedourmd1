@@ -6,7 +6,7 @@ const fs = require('fs');
 
 const store = require('./store');
 const wa = require('./whatsapp');
-const { listCommands } = require('./commands');
+const { listCommands, registry } = require('./commands');
 
 const UPLOAD_DIR = path.join(path.dirname(process.env.DB_FILE || path.join(__dirname, '..', 'data', 'store.json')), 'uploads');
 
@@ -174,7 +174,13 @@ function createServer() {
   });
 
   app.get('/api/settings', requireAuth, (req, res) => {
-    res.json(store.getState().settings);
+    const settings = { ...store.getState().settings };
+    delete settings.botPicturePath;
+    if (!settings.botPictureUrl && store.getState().settings.botPicturePath && fs.existsSync(store.getState().settings.botPicturePath)) {
+      const ext = path.extname(store.getState().settings.botPicturePath).slice(1);
+      settings.botPictureUrl = `/uploads/menu-picture.${ext}`;
+    }
+    res.json(settings);
   });
 
   app.post('/api/settings', requireAuth, (req, res) => {
@@ -184,7 +190,7 @@ function createServer() {
       prefix: ['string', 3], autoReplyText: ['string', 500], welcomeText: ['string', 500],
       goodbyeText: ['string', 500], autoReactEmoji: ['string', 16]
     };
-    const booleans = ['autoReply', 'autoReact', 'autoRead', 'autoTyping', 'welcomeEnabled', 'goodbyeEnabled', 'antilink'];
+    const booleans = ['autoReply', 'autoReact', 'autoRead', 'autoTyping', 'autoViewStatus', 'autoReactStatus', 'welcomeEnabled', 'goodbyeEnabled', 'antilink'];
     const patch = {};
     for (const [key, [type, max]] of Object.entries(allowed)) {
       if (typeof input[key] === type) patch[key] = input[key].trim().slice(0, max);
@@ -218,7 +224,7 @@ function createServer() {
     const stringFields = {
       prefix: 3, autoReplyText: 500, welcomeText: 500, goodbyeText: 500, autoReactEmoji: 16
     };
-    const booleanFields = ['autoReply', 'autoReact', 'autoRead', 'autoTyping', 'welcomeEnabled', 'goodbyeEnabled', 'antilink'];
+    const booleanFields = ['autoReply', 'autoReact', 'autoRead', 'autoTyping', 'autoViewStatus', 'autoReactStatus', 'welcomeEnabled', 'goodbyeEnabled', 'antilink'];
     const patch = {};
     for (const [key, max] of Object.entries(stringFields)) {
       if (typeof input[key] === 'string') patch[key] = input[key].trim().slice(0, max);
@@ -283,8 +289,10 @@ function createServer() {
 
   app.post('/api/commands/:name/toggle', requireAuth, (req, res) => {
     const { name } = req.params;
-    const { enabled } = req.body;
-    store.setCommandEnabled(name, !!enabled);
+    const { enabled } = req.body || {};
+    if (!registry.has(name)) return res.status(404).json({ error: 'Unknown command.' });
+    if (typeof enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be a boolean.' });
+    store.setCommandEnabled(name, enabled);
     store.log('settings', `Command ${name} ${enabled ? 'enabled' : 'disabled'}`);
     res.json({ ok: true });
   });

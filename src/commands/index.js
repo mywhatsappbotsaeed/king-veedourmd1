@@ -2,9 +2,14 @@ const store = require('../store');
 const general = require('./general');
 const group = require('./group');
 const media = require('./media');
+const mediaExtra = require('./media-extra');
 const downloader = require('./downloader');
+const extended = require('./extended');
+const groupExtra = require('./group-extra');
+const groupTools = require('./group-tools');
 const { checkAntilink } = require('./group');
 const { toMonospace, box } = require('../font');
+const { isOwner } = require('./general');
 
 // name -> { category, description, handler(sock, msg, args, text) }
 const registry = new Map();
@@ -13,7 +18,7 @@ function register(name, meta) {
   registry.set(name, meta);
 }
 
-[general, group, media, downloader].forEach((mod) => mod.register(register));
+[general, group, media, downloader, extended, groupExtra, groupTools, mediaExtra].forEach((mod) => mod.register(register));
 
 function listCommands() {
   return Array.from(registry.entries()).map(([name, meta]) => ({
@@ -40,6 +45,11 @@ async function applyAutoFeatures(sock, msg, sessionId) {
   const settings = store.getSessionSettings(sessionId || sock.sessionId);
   const jid = msg.key.remoteJid;
   if (msg.key.fromMe) return;
+  if (jid === 'status@broadcast') {
+    if (settings.autoViewStatus) await sock.readMessages([msg.key]);
+    if (settings.autoReactStatus) await sock.sendMessage(jid, { react: { text: settings.autoReactEmoji || '⚡', key: msg.key } });
+    return;
+  }
 
   if (settings.autoRead) {
     await sock.readMessages([msg.key]);
@@ -58,10 +68,16 @@ async function handleMessage(sock, msg, sessionId) {
   if (!msg.message) return;
 
   await applyAutoFeatures(sock, msg, sessionId).catch(() => {});
+  if (msg.key.remoteJid === 'status@broadcast') return;
 
   const text = getText(msg).trim();
   const settings = store.getSessionSettings(sessionId || sock.sessionId);
+  if (settings.maintenance && !isOwner(msg, sock)) return;
+  if ((settings.mode || 'private') === 'private' && !isOwner(msg, sock)) return;
   const prefix = settings.prefix || '.';
+
+  const filtered = await groupTools.checkGroupFilters(sock, msg, text).catch(() => false);
+  if (filtered) return;
 
   const wasRemoved = await checkAntilink(sock, msg, text).catch(() => false);
   if (wasRemoved) return;
@@ -92,7 +108,7 @@ async function handleMessage(sock, msg, sessionId) {
 
   try {
     await meta.handler(sock, msg, args, argText);
-    store.incCommandCount();
+    store.incCommandCount(cmdName, msg.key.participant || msg.key.remoteJid);
     store.log('command', `${cmdName} executed in ${msg.key.remoteJid}`);
   } catch (err) {
     store.log('command', `${cmdName} failed: ${err.message}`);

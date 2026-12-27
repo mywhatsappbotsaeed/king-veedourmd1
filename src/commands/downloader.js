@@ -55,6 +55,17 @@ function register(register) {
       }, { quoted: msg });
     }
   });
+  register('song', {
+    category: 'SONG',
+    description: 'Search and send audio from a song name',
+    handler: async (sock, msg, args, text) => {
+      if (!text) return sock.sendMessage(msg.key.remoteJid, { text: box('USAGE', [`.${toMonospace('song')} <song name>`]) }, { quoted: msg });
+      await sock.sendMessage(msg.key.remoteJid, { text: box('SEARCHING', [text]) }, { quoted: msg });
+      const result = await searchAndDownload(text);
+      await sock.sendMessage(msg.key.remoteJid, { text: box('NOW PLAYING', [`*${toMonospace('TITLE')}:* ${result.title}`, `*${toMonospace('DURATION')}:* ${result.durationRaw}`, `*${toMonospace('LINK')}:* ${result.url}`]) }, { quoted: msg });
+      await sock.sendMessage(msg.key.remoteJid, { audio: result.buffer, mimetype: 'audio/mpeg', fileName: `${result.title}.mp3` }, { quoted: msg });
+    }
+  });
 }
 
 module.exports = { register, searchAndDownload };

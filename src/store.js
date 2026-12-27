@@ -9,7 +9,7 @@ function defaultSettings() {
     ownerNumber: process.env.OWNER_NUMBER || '', prefix: process.env.PREFIX || '.',
     version: '5.0.0', language: 'en', autoReply: false,
     autoReplyText: 'Thanks for your message, I will get back to you soon.', autoReact: false,
-    autoReactEmoji: '⚡', autoRead: false, autoTyping: false, welcomeEnabled: false,
+    autoReactEmoji: '⚡', autoRead: false, autoTyping: false, autoViewStatus: false, autoReactStatus: false, welcomeEnabled: false,
     welcomeText: 'Welcome to the group, {user}! 🎉', goodbyeEnabled: false,
     goodbyeText: '{user} has left the group.', antilink: false, botPictureUrl: '', botPicturePath: ''
   };
@@ -18,7 +18,7 @@ function defaultState() {
   return {
     settings: { ...defaultSettings(), maxSessions: Math.max(1, Math.min(Number(process.env.MAX_SESSIONS) || 50, 500)) },
     sessionSettings: {}, commands: {}, groups: {}, sessions: {}, logs: [],
-    stats: { startedAt: Date.now(), commandsExecuted: 0 }
+    stats: { startedAt: Date.now(), commandsExecuted: 0, commandStats: {}, userStats: {} }
   };
 }
 let state = defaultState();
@@ -28,6 +28,9 @@ function load() {
       const parsed = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
       state = { ...defaultState(), ...parsed };
       state.settings = { ...defaultState().settings, ...(parsed.settings || {}) };
+      state.stats = { ...defaultState().stats, ...(parsed.stats || {}) };
+      state.stats.commandStats = state.stats.commandStats || {};
+      state.stats.userStats = state.stats.userStats || {};
       state.sessionSettings = parsed.sessionSettings || {};
       // Migrate old global automation values into each existing session once.
       for (const id of Object.keys(state.sessions || {})) {
@@ -39,23 +42,24 @@ function load() {
 }
 function save() { try { fs.mkdirSync(path.dirname(DB_FILE), { recursive: true }); fs.writeFileSync(DB_FILE, JSON.stringify(state, null, 2)); } catch (err) { console.error('Failed to save store:', err.message); } }
 function getState() { return state; }
-function updateSettings(patch) { state.settings = { ...state.settings, ...patch }; save(); return state.settings; }
+function updateSettings(patch) { state.settings = { ...state.settings, ...patch }; for (const id of Object.keys(state.sessions || {})) { state.sessionSettings[id] = { ...(state.sessionSettings[id] || defaultSettings()) }; for (const key of ['botName', 'ownerName', 'ownerNumber']) if (Object.prototype.hasOwnProperty.call(patch, key)) state.sessionSettings[id][key] = patch[key]; } save(); return state.settings; }
+function sessionDefaults() { return { ...defaultSettings(), botName: state.settings.botName, ownerName: state.settings.ownerName, ownerNumber: state.settings.ownerNumber }; }
 function getSessionSettings(id) {
-  if (!state.sessionSettings[id]) { state.sessionSettings[id] = defaultSettings(); save(); }
-  return { ...defaultSettings(), ...state.sessionSettings[id] };
+  if (!state.sessionSettings[id]) { state.sessionSettings[id] = sessionDefaults(); save(); }
+  return { ...sessionDefaults(), ...state.sessionSettings[id], botName: state.sessionSettings[id].botName || state.settings.botName, ownerName: state.sessionSettings[id].ownerName || state.settings.ownerName, ownerNumber: state.sessionSettings[id].ownerNumber || state.settings.ownerNumber };
 }
 function updateSessionSettings(id, patch) {
   if (!state.sessions[id]) throw new Error('Unknown WhatsApp session');
   state.sessionSettings[id] = { ...getSessionSettings(id), ...patch }; save(); return getSessionSettings(id);
 }
 function log(type, message) { state.logs.unshift({ time: Date.now(), type, message }); if (state.logs.length > 2000) state.logs.length = 2000; save(); }
-function incCommandCount() { state.stats.commandsExecuted += 1; save(); }
+function incCommandCount(name, user) { state.stats.commandsExecuted += 1; if (name) state.stats.commandStats[name] = (state.stats.commandStats[name] || 0) + 1; if (user) state.stats.userStats[user] = (state.stats.userStats[user] || 0) + 1; save(); }
 function setCommandEnabled(name, enabled) { state.commands[name] = { ...(state.commands[name] || {}), enabled }; save(); }
 function isCommandEnabled(name) { const c = state.commands[name]; return !c || c.enabled !== false; }
-function addSession(id, meta) { state.sessions[id] = meta; state.sessionSettings[id] = defaultSettings(); save(); }
+function addSession(id, meta) { state.sessions[id] = meta; state.sessionSettings[id] = sessionDefaults(); save(); }
 function updateSession(id, patch) { state.sessions[id] = { ...(state.sessions[id] || {}), ...patch }; save(); }
 function removeSession(id) { delete state.sessions[id]; delete state.sessionSettings[id]; save(); }
 function listSessions() { return Object.values(state.sessions); }
 function backup() { return JSON.stringify(state, null, 2); }
-function restore(json) { const parsed = JSON.parse(json); state = { ...defaultState(), ...parsed }; state.sessionSettings = parsed.sessionSettings || {}; save(); }
+function restore(json) { const parsed = JSON.parse(json); state = { ...defaultState(), ...parsed }; state.stats = { ...defaultState().stats, ...(parsed.stats || {}) }; state.stats.commandStats = state.stats.commandStats || {}; state.stats.userStats = state.stats.userStats || {}; state.sessionSettings = parsed.sessionSettings || {}; save(); }
 module.exports = { load, save, getState, updateSettings, getSessionSettings, updateSessionSettings, log, incCommandCount, setCommandEnabled, isCommandEnabled, addSession, updateSession, removeSession, listSessions, backup, restore };

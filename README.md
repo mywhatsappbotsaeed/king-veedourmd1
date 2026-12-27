@@ -4,26 +4,32 @@ A real, working WhatsApp bot with phone-number pairing, a web dashboard, and a s
 command manager — built with [Baileys](https://github.com/WhiskeySockets/Baileys),
 Express and plain HTML/JS.
 
-## What this actually is (read this first)
+## What this actually is
 
-This is a genuine, runnable bot — not a mockup. Everything in the dashboard (uptime,
-WhatsApp status, command counts, logs) comes from the real server process, and the
-pairing code comes directly from WhatsApp via Baileys.
+This is a runnable WhatsApp bot built with Baileys, Express and a real owner dashboard. The command registry contains implemented handlers rather than menu-only labels. The expanded branch adds group moderation, media processing, AI/provider integrations, status tools and usage tracking.
 
-What it is **not**: a 2000+ command bot, or a "hijack/crash/kill group" tool. Those
-features either aren't real things a WhatsApp bot can safely do, or are used to attack
-groups and accounts — I won't build that part. What's here is a solid, honest set of
-~24 working commands, organized so you can add more yourself over time.
+**Important:** this repository's package version remains `5.0.0`. It is not an independently verified copy of a separate `King Veedour V7.6.9` release, and it does not yet implement every item from the 202-command menu supplied in the project request. Commands requiring third-party credentials explain which environment variable is missing instead of pretending to work.
 
-### Included commands
-- **General:** `.ping` `.alive` `.runtime` `.owner` `.prefix` `.setprefix` `.menu` `.help`
-- **Automation (per-session WhatsApp controls):** `.autoreply on|off` `.autoreact on|off` `.autoread on|off` `.autotyping on|off` `.welcome on|off` `.goodbye on|off` `.antilink on|off`
-- **Group:** `.groupinfo` `.admins` `.tagall` `.promote` `.demote` `.welcome` `.goodbye` `.antilink`
-- **Media:** `.sticker` `.toimg` `.vv` (reveal a replied view-once photo/video)
-- **Downloader:** `.play <song name>` (searches YouTube, sends the audio)
+### Implemented command areas
+- **General and owner:** ping/alive/runtime/menu/help, prefix and mode controls, maintenance, command enable/disable, backup, session and system information, owner profile status.
+- **Information and activity:** time/date/day, command lists and statistics, per-user rank/level, memory/disk information, message metadata, profile pictures and update checks.
+- **Group management:** group information, admins/members, tagging, promote/demote, kick/add/delete, mute/unmute, names/descriptions, invite links, polls, rules, warnings, ban/unban, lockdown, pin/unpin, media lock, slow mode, anti-link, anti-spam, anti-tag and blocked-word filters.
+- **Media and stickers:** sticker/image conversion, text stickers, image blur/crop/rotate/flip/mirror/pixelation/enhancement/colour adjustment, colour palette, QR codes, video-to-audio/MP4/GIF conversion, video metadata, text-to-speech, audio transcription and status save/reply/reaction tools.
+- **Tools and fun:** calculator, password generation, weather, definitions, URL shortening, translation, reminders, timers, news, movie search, text formatting, summaries, quotes, jokes, trivia, stories and more.
+- **Support:** reports, feedback and bug reports are saved to dashboard logs and optionally forwarded to the configured owner.
 
-### Private automation settings per WhatsApp session
-Every paired number has its own saved automation preferences. Commands such as `.autoreply on`, `.autoreact off`, `.autoread on`, `.autotyping on`, `.welcome on`, `.goodbye off`, and `.antilink on` change only the WhatsApp session that received the command. A different paired number keeps its own settings unchanged. Settings are persisted separately per session across restarts. The paired account can manage its own settings from WhatsApp; no global automation switch is used.
+### Optional provider integrations
+- `OPENAI_API_KEY` and optional `OPENAI_MODEL` enable `.ai`, `.explain`, `.tts` and `.transcribe`.
+- `LIBRETRANSLATE_URL` enables `.translate` using a LibreTranslate-compatible server.
+- `NEWS_API_KEY` enables `.news`.
+- `TMDB_API_KEY` enables `.movie`.
+- `SCREENSHOT_API_KEY` enables `.screenshot` for public websites only.
+- `.weather`, `.define` and `.shorten` use public services and do not require a key.
+- `.remind` and `.timer` are in-memory timers; they are lost if the bot process restarts.
+
+### Runtime requirement
+
+Use Node.js `22.18.0` or newer, matching the current dependency requirements and CI runtime.
 
 ### Multi-pairing — pairing code only
 This isn't locked to one WhatsApp number. The pairing page (`/pair.html`) can be used
