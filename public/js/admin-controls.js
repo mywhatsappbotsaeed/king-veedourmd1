@@ -66,9 +66,11 @@
     const check = (key, label) => '<label><input type="checkbox" data-group-flag="' + key + '" ' + (g[key] ? 'checked' : '') + ' /> ' + label + '</label>';
     host.innerHTML = '<h4>Moderation controls</h4><div class="settings-fields">' +
       check('antilink','Anti-link') + check('antispam','Anti-spam') + check('antitag','Anti-tag') +
-      check('antibadword','Blocked words') + check('lockMedia','Lock member media') +
+      check('antibadword','Blocked words') + check('lockMedia','Lock member media') + check('welcomeEnabled','Welcome new members') + check('goodbyeEnabled','Goodbye messages') +
       '<label>Slow mode seconds<input type="number" id="groupSlowmode" min="0" max="300" value="' + Number(g.slowmode || 0) + '" /></label>' +
       '<label class="wide">Group rules<textarea id="groupRules" rows="3" maxlength="2500">' + esc(g.rules || '') + '</textarea></label>' +
+      '<label class="wide">Welcome template<textarea id="groupWelcomeText" rows="2" maxlength="500">' + esc(g.welcomeText || 'Welcome {user}! 🎉') + '</textarea></label>' +
+      '<label class="wide">Goodbye template<textarea id="groupGoodbyeText" rows="2" maxlength="500">' + esc(g.goodbyeText || '{user} has left the group.') + '</textarea></label>' +
       '<label class="wide">Blocked words / phrases (comma separated)<textarea id="groupBadwords" rows="2">' + esc((g.badwords || []).join(', ')) + '</textarea></label>' +
       '<label class="wide">Approved link domains (comma separated)<textarea id="groupApprovedLinks" rows="2">' + esc((g.approvedLinks || []).join(', ')) + '</textarea></label>' +
       '</div><p class="settings-note">Members who are group admins are exempt from filters that use admin checks. Group changes are stored locally.</p>';
@@ -79,6 +81,8 @@
     document.querySelectorAll('[data-group-flag]').forEach(el => patch[el.dataset.groupFlag] = el.checked);
     patch.slowmode = Number($('groupSlowmode').value);
     patch.rules = $('groupRules').value;
+    patch.welcomeText = $('groupWelcomeText').value;
+    patch.goodbyeText = $('groupGoodbyeText').value;
     patch.badwords = $('groupBadwords').value.split(',').map(x => x.trim()).filter(Boolean);
     patch.approvedLinks = $('groupApprovedLinks').value.split(',').map(x => x.trim()).filter(Boolean);
     try {
