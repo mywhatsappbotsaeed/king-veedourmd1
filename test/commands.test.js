@@ -134,7 +134,7 @@ test('user bans, command roles and cooldown policies are enforced', async () => 
     store.updateUserProfile(userId, { role: 'premium' });
     store.updateCommandPolicy('ping', { allowedRoles: ['premium'], cooldownSeconds: 30 });
     await handleMessage(sock, msg, sessionId);
-    assert.equal(sent.length, 2, 'allowed ping command should send the initial and edited response');
+    assert.equal(sent.filter(x => !x.react).length, 2, 'allowed ping command should send the initial and edited response');\n    assert.ok(sent.some(x => x.react?.text === '🏓'), 'ping should react with a ping emoji');
 
     sent.length = 0;
     await handleMessage(sock, msg, sessionId);

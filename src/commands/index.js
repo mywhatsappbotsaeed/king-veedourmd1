@@ -31,6 +31,37 @@ function listCommands() {
   }));
 }
 
+
+function commandEmoji(name, category) {
+  const exact = {
+    ping:'🏓', alive:'💚', runtime:'⏱️', owner:'👑', prefix:'🔣', setprefix:'✅',
+    menu:'📜', help:'❔', autoreply:'💬', autoreact:'✨', autoread:'👀', autotyping:'⌨️',
+    mode:'🌐', maintenance:'🛠️', warn:'⚠️', warnings:'📋', clearwarnings:'🧹',
+    ban:'⛔', unban:'🔓', promote:'⬆️', demote:'⬇️', tagall:'📢', hidetag:'📣',
+    antilink:'🔗', sticker:'🎨', play:'🎵', song:'🎶', meme:'😂', weather:'🌤️',
+    translate:'🌍', news:'📰', movie:'🎬', ai:'🤖', calc:'🧮', password:'🔐',
+    qr:'🔳', poll:'📊', backup:'💾', save:'📥', report:'📝', feedback:'💡',
+    bugreport:'🐛', pair:'🔗', delpair:'🗑️', groupinfo:'👥', admins:'🛡️',
+    welcome:'🎉', goodbye:'👋', lock:'🔒', unlock:'🔓'
+  };
+  if (exact[name]) return exact[name];
+  const group = String(category || '').toUpperCase();
+  if (group.includes('OWNER') || group.includes('ADMIN')) return '👑';
+  if (group.includes('GROUP')) return '👥';
+  if (group.includes('MEDIA') || group.includes('DOWNLOAD')) return '🎬';
+  if (group.includes('AUTOMATION')) return '⚙️';
+  if (group.includes('FUN')) return '🎉';
+  return '✨';
+}
+
+async function reactToCommand(sock, msg, emoji) {
+  try {
+    await sock.sendMessage(msg.key.remoteJid, { react: { text: emoji, key: msg.key } });
+  } catch (_) {
+    // A reaction must never interrupt command execution.
+  }
+}
+
 function getText(msg) {
   const m = msg.message;
   if (!m) return '';
@@ -111,7 +142,7 @@ async function handleMessage(sock, msg, sessionId) {
   const meta = registry.get(cmdName);
   if (!meta) return; // unknown command: stay silent, don't spam groups
 
-  if (!store.isCommandEnabled(cmdName)) {
+  const reaction = commandEmoji(cmdName, meta.category);\n\n  if (!store.isCommandEnabled(cmdName)) {\n    await reactToCommand(sock, msg, '⚠️');
     await sock.sendMessage(msg.key.remoteJid, { text: box('DISABLED', [`*.${toMonospace(cmdName)}* ${toMonospace('IS CURRENTLY DISABLED')}`]) }, { quoted: msg });
     return;
   }
@@ -126,13 +157,13 @@ async function handleMessage(sock, msg, sessionId) {
       profile.dailyUsage = 0;
       store.updateUserProfile(senderId, { dailyUsageDate: today, dailyUsage: 0 });
     }
-    if (Number(profile.dailyUsage) >= Number(profile.dailyLimit)) {
+    if (Number(profile.dailyUsage) >= Number(profile.dailyLimit)) {\n      await reactToCommand(sock, msg, '⚠️');
       await sock.sendMessage(msg.key.remoteJid, { text: box('DAILY LIMIT', [`You have reached your daily limit of ${profile.dailyLimit} commands.`]) }, { quoted: msg });
       return;
     }
   }
   const policy = store.getCommandPolicy(cmdName);
-  if (!owner && !policy.allowedRoles.includes(role)) {
+  if (!owner && !policy.allowedRoles.includes(role)) {\n    await reactToCommand(sock, msg, '🚫');
     await sock.sendMessage(msg.key.remoteJid, { text: box('ACCESS DENIED', [`Your account role (${role}) cannot use .${cmdName}.`]) }, { quoted: msg });
     return;
   }
@@ -140,14 +171,14 @@ async function handleMessage(sock, msg, sessionId) {
   const cooldownMs = Math.max(0, Math.min(Number(policy.cooldownSeconds) || 0, 86400)) * 1000;
   const cooldownKey = senderId + ':' + cmdName;
   const nextAllowedAt = commandCooldowns.get(cooldownKey) || 0;
-  if (!owner && cooldownMs > 0 && Date.now() < nextAllowedAt) {
+  if (!owner && cooldownMs > 0 && Date.now() < nextAllowedAt) {\n    await reactToCommand(sock, msg, '⏳');
     const remaining = Math.ceil((nextAllowedAt - Date.now()) / 1000);
     await sock.sendMessage(msg.key.remoteJid, { text: box('COOLDOWN', [`Wait ${remaining} second(s) before using .${cmdName} again.`]) }, { quoted: msg });
     return;
   }
 
   try {
-    await meta.handler(sock, msg, args, argText);
+    await meta.handler(sock, msg, args, argText);\n    await reactToCommand(sock, msg, reaction);
     if (!owner && cooldownMs > 0) commandCooldowns.set(cooldownKey, Date.now() + cooldownMs);
     if (!owner && Number(profile.dailyLimit) > 0) {
       store.updateUserProfile(senderId, { dailyUsageDate: today, dailyUsage: Number(profile.dailyUsage || 0) + 1 });
