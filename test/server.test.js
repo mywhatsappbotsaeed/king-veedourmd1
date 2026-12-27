@@ -248,7 +248,9 @@ test('advanced admin APIs manage users, groups, command policies, integrations a
     const safeIntegrationBody = await safeIntegration.text();
     assert.equal(safeIntegrationBody.includes('sk-test-secret-value-not-to-expose'), false);
     assert.equal(store.getState().settings.aiModel, 'gpt-test-model');
+    assert.equal(fs.readFileSync(process.env.DB_FILE, 'utf8').includes('sk-test-secret-value-not-to-expose'), false);
     assert.equal(store.backup().includes('sk-test-secret-value-not-to-expose'), false);
+    store.deleteSecret('OPENAI_API_KEY');
 
     const plugins = await fetch(instance.baseUrl + '/api/admin/plugins', { headers: { cookie } });
     assert.equal(plugins.status, 200);
@@ -258,7 +260,6 @@ test('advanced admin APIs manage users, groups, command policies, integrations a
     assert.equal(audit.status, 200);
     assert.ok((await audit.json()).some(item => item.type === 'security'));
 
-    store.removeSession(''); // no-op, keep the store API exercised without retaining test profiles
     delete store.getState().users[userId];
     delete store.getState().commandPolicies.ping;
     delete store.getState().groups[groupId];
