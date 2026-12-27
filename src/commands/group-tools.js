@@ -74,9 +74,11 @@ reg('groupage',{category:'GROUP',description:'Show how long this group has exist
 }
 const rateBuckets=new Map();
 async function checkGroupFilters(sock,msg,text){
+ if(rateBuckets.size>10000) rateBuckets.clear();
  const jid=msg.key.remoteJid;if(!group(jid)||msg.key.fromMe)return false;
  const sender=msg.key.participant||'';const g=store.getState().groups[jid]||{};
- const privileged=isOwner(msg,sock)||(await admin(sock,jid,sender).catch(()=>false));
+ const needsPrivilege=g.lockMedia||g.antitag||g.slowmode||g.antispam;
+ const privileged=isOwner(msg,sock)||(needsPrivilege&&(await admin(sock,jid,sender).catch(()=>false)));
  if(g.banned&&Object.keys(g.banned).some(id=>normalizeJid(id)===normalizeJid(sender))){await sock.sendMessage(jid,{delete:msg.key}).catch(()=>{});return true;}
  if(g.antibadword&&(g.badwords||[]).some(w=>w&&String(text).toLowerCase().includes(w))){await sock.sendMessage(jid,{delete:msg.key}).catch(()=>{});return true;}
  const media=['imageMessage','videoMessage','audioMessage','documentMessage','stickerMessage'].some(k=>!!msg.message?.[k]);
