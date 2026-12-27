@@ -179,115 +179,15 @@ async function loadCommands() {
   });
 }
 
-const AUTO_FEATURES = [
-  ['autoReply', 'Auto Reply (DMs)'],
-  ['autoReact', 'Auto React'],
-  ['autoRead', 'Auto Read'],
-  ['autoTyping', 'Auto Typing'],
-  ['welcomeEnabled', 'Welcome Messages'],
-  ['goodbyeEnabled', 'Goodbye Messages'],
-  ['antilink', 'Anti-Link']
-];
-
 let currentSettings = {};
 
 async function loadSettings() {
   const res = await fetch('/api/settings');
   currentSettings = await res.json();
-  renderAutoFeatures();
+  const automationBox = document.getElementById('autoFeaturesBox');
+  if (automationBox) automationBox.textContent = 'Automation is controlled separately inside each WhatsApp session. Send .autoreply on/off, .autoreact on/off, .autoread on/off, .autotyping on/off, .welcome on/off, .goodbye on/off or .antilink on/off in that session.';
   renderSettingsForm();
   renderMenuPicturePreview();
-}
-
-function renderMenuPicturePreview() {
-  const img = document.getElementById('menuPicPreview');
-  const hasPicture = currentSettings.botPicturePath || currentSettings.botPictureUrl;
-  if (hasPicture) {
-    // Cache-bust so a re-upload with the same filename shows immediately.
-    img.src = currentSettings.botPicturePath
-      ? `/uploads/menu-picture.png?v=${Date.now()}`
-      : currentSettings.botPictureUrl;
-    img.onerror = () => {
-      // Try the other common extensions if .png isn't the one that was saved.
-      const exts = ['jpg', 'webp'];
-      let i = 0;
-      const tryNext = () => {
-        if (i >= exts.length) { img.style.display = 'none'; return; }
-        img.src = `/uploads/menu-picture.${exts[i++]}?v=${Date.now()}`;
-      };
-      img.onerror = tryNext;
-      tryNext();
-    };
-    img.style.display = 'block';
-  } else {
-    img.style.display = 'none';
-  }
-}
-
-function fileToDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
-
-document.getElementById('menuPicUploadBtn').addEventListener('click', async () => {
-  const fileInput = document.getElementById('menuPicFile');
-  const msg = document.getElementById('menuPicMsg');
-  msg.textContent = '';
-  const file = fileInput.files[0];
-  if (!file) {
-    msg.textContent = 'Choose an image file first.';
-    return;
-  }
-  if (file.size > 8 * 1024 * 1024) {
-    msg.textContent = 'Image is too large (max 8MB).';
-    return;
-  }
-  const dataUrl = await fileToDataUrl(file);
-  const res = await fetch('/api/settings/menu-picture', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ dataUrl })
-  });
-  const data = await res.json();
-  if (res.ok) {
-    msg.className = 'success-text';
-    msg.textContent = 'Uploaded.';
-    fileInput.value = '';
-    loadSettings();
-  } else {
-    msg.className = 'error-text';
-    msg.textContent = data.error || 'Upload failed.';
-  }
-});
-
-document.getElementById('menuPicRemoveBtn').addEventListener('click', async () => {
-  await fetch('/api/settings/menu-picture', { method: 'DELETE' });
-  document.getElementById('menuPicMsg').textContent = '';
-  loadSettings();
-});
-
-function renderAutoFeatures() {
-  const box = document.getElementById('autoFeaturesBox');
-  box.innerHTML = AUTO_FEATURES.map(([key, label]) => `
-    <div class="toggle-row">
-      <span>${label}</span>
-      <label><input type="checkbox" data-key="${key}" class="auto-toggle" ${currentSettings[key] ? 'checked' : ''} /> ${currentSettings[key] ? 'ON' : 'OFF'}</label>
-    </div>
-  `).join('');
-  box.querySelectorAll('.auto-toggle').forEach((cb) => {
-    cb.addEventListener('change', async () => {
-      await fetch('/api/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ [cb.dataset.key]: cb.checked })
-      });
-      loadSettings();
-    });
-  });
 }
 
 const EDITABLE_FIELDS = [
@@ -295,10 +195,6 @@ const EDITABLE_FIELDS = [
   ['ownerName', 'Owner name', 'text'],
   ['ownerNumber', 'Owner number', 'text'],
   ['prefix', 'Prefix', 'text'],
-  ['autoReplyText', 'Auto-reply message', 'textarea'],
-  ['welcomeText', 'Welcome message ({user} = mention)', 'textarea'],
-  ['goodbyeText', 'Goodbye message ({user} = mention)', 'textarea'],
-  ['autoReactEmoji', 'Auto-react emoji', 'text'],
   ['maxSessions', 'Maximum paired WhatsApp numbers (1–500)', 'number']
 ];
 
