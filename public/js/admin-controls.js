@@ -175,6 +175,15 @@
   $('adminUserSearch')?.addEventListener('input', renderUsers);
   $('refreshAdminUsers')?.addEventListener('click', loadUsers);
   $('adminGroupSelect')?.addEventListener('change', e => { selectedGroup = e.target.value; renderGroupEditor(); });
+  $('addAdminGroup')?.addEventListener('click', async () => {
+    const groupId = $('newAdminGroupId').value.trim();
+    try {
+      await api('/api/admin/groups', { method: 'POST', body: JSON.stringify({ groupId }) });
+      $('newAdminGroupId').value = '';
+      await loadGroups();
+      $('adminGroupMsg').textContent = 'Group added ✓';
+    } catch (err) { $('adminGroupMsg').textContent = err.message; }
+  });
   $('saveAdminGroup')?.addEventListener('click', saveGroup);
   $('policyCommandSelect')?.addEventListener('change', renderPolicy);
   $('saveCommandPolicy')?.addEventListener('click', savePolicy);
