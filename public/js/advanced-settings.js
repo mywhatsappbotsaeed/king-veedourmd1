@@ -11,6 +11,7 @@
     const replacement = oldSave.cloneNode(true);
     oldSave.parentNode.replaceChild(replacement, oldSave);
     replacement.textContent = 'Save bot settings';
+    replacement.style.display = 'none';
     replacement.addEventListener('click', saveGlobalSettings);
   }
 
