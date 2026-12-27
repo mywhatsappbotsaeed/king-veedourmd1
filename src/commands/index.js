@@ -68,6 +68,10 @@ async function applyAutoFeatures(sock, msg, sessionId) {
 
 async function handleMessage(sock, msg, sessionId) {
   if (!msg.message) return;
+  if (msg.key.remoteJid?.endsWith('@g.us') && !store.getState().groups[msg.key.remoteJid]) {
+    store.getState().groups[msg.key.remoteJid] = {};
+    store.save();
+  }
 
   const senderId = msg.key.participant || msg.key.remoteJid;
   const senderProfile = store.getUserProfile(senderId);
