@@ -125,9 +125,20 @@
     $('aiStatusCards').innerHTML = cards.map(x => '<div class="stat-card"><div class="label">' + esc(x.name) + '</div><div class="value">' + (x.configured ? 'Configured' : 'Not configured') + '</div><div class="muted-cell">' + esc(x.detail) + '</div></div>').join('');
   }
   async function saveAiModel() {
+    const patch = { model: $('aiModelInput').value.trim() };
+    if ($('aiKeyInput').value) patch.apiKey = $('aiKeyInput').value;
     try {
-      const data = await api('/api/settings', { method: 'POST', body: JSON.stringify({ aiModel: $('aiModelInput').value.trim() }) });
-      $('aiModelMsg').textContent = 'AI model saved ✓';
+      await api('/api/admin/integrations', { method: 'POST', body: JSON.stringify(patch) });
+      $('aiKeyInput').value = '';
+      $('aiModelMsg').textContent = 'AI settings saved securely ✓';
+      await loadIntegrations();
+    } catch (err) { $('aiModelMsg').textContent = err.message; }
+  }
+  async function clearAiKey() {
+    try {
+      await api('/api/admin/integrations', { method: 'POST', body: JSON.stringify({ clearApiKey: true }) });
+      $('aiModelMsg').textContent = 'Stored OpenAI key cleared ✓';
+      await loadIntegrations();
     } catch (err) { $('aiModelMsg').textContent = err.message; }
   }
 
@@ -188,5 +199,6 @@
   $('policyCommandSelect')?.addEventListener('change', renderPolicy);
   $('saveCommandPolicy')?.addEventListener('click', savePolicy);
   $('saveAiModel')?.addEventListener('click', saveAiModel);
+  $('clearAiKey')?.addEventListener('click', clearAiKey);
   $('saveSecuritySettings')?.addEventListener('click', saveSecurity);
 })();
