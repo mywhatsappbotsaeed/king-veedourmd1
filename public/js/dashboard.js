@@ -84,41 +84,71 @@ async function loadOverview() {
   `;
 }
 
-async function loadWhatsapp() {
-  const res = await fetch('/api/sessions');
-  if (!res.ok) return;
-  const sessions = await res.json();
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[char]);
+}
+
+let allSessions = [];
+
+function renderWhatsappSessions() {
+  const query = (document.getElementById('sessionSearch')?.value || '').trim().toLowerCase();
+  const sessions = allSessions.filter((s) => {
+    const number = s.user?.id ? s.user.id.split(':')[0] : (s.phoneNumber || '');
+    return [number, s.label, s.id, s.state].some((v) => String(v || '').toLowerCase().includes(query));
+  });
   const body = document.getElementById('sessionsBody');
+  const summary = document.getElementById('sessionSummary');
+  const connected = allSessions.filter((s) => s.state === 'CONNECTED').length;
+  if (summary) summary.textContent = `${connected} connected · ${allSessions.length} total sessions`;
   if (!sessions.length) {
-    body.innerHTML = `<tr><td colspan="4" style="color:#9fa89b;">No numbers paired yet. Use the pairing page to add one.</td></tr>`;
+    body.innerHTML = `<tr><td colspan="5" style="color:#9fa89b;">${allSessions.length ? 'No sessions match your search.' : 'No numbers paired yet. Share the pairing page to add one.'}</td></tr>`;
     return;
   }
-  body.innerHTML = sessions.map((s) => `
-    <tr>
-      <td>${s.user?.id ? '+' + s.user.id.split(':')[0] : (s.phoneNumber ? '+' + s.phoneNumber : '(pairing...)')}</td>
-      <td><span class="status-pill status-${s.state.toLowerCase()}">${s.state}</span></td>
-      <td>${s.createdAt ? new Date(s.createdAt).toLocaleString() : ''}</td>
-      <td>
-        <button data-id="${s.id}" class="session-logout" style="width:auto; padding:6px 12px;">Log out</button>
-        <button data-id="${s.id}" class="session-remove secondary" style="width:auto; padding:6px 12px;">Remove</button>
-      </td>
-    </tr>
-  `).join('');
+  body.innerHTML = sessions.map((s) => {
+    const number = s.user?.id ? '+' + s.user.id.split(':')[0] : (s.phoneNumber ? '+' + s.phoneNumber : '(pairing...)');
+    const status = String(s.state || 'UNKNOWN').toLowerCase().replace(/[^a-z_]/g, '');
+    return `
+      <tr>
+        <td><strong>${escapeHtml(number)}</strong><div class="muted-cell">${escapeHtml(s.label || 'WhatsApp session')}</div><div class="muted-cell">ID: ${escapeHtml(s.id)}</div></td>
+        <td><span class="status-pill status-${status}">${escapeHtml(s.state || 'UNKNOWN')}</span>${s.lastError ? `<div class="session-error">${escapeHtml(s.lastError)}</div>` : ''}</td>
+        <td>${s.createdAt ? escapeHtml(new Date(s.createdAt).toLocaleString()) : '—'}</td>
+        <td>
+          <button data-id="${escapeHtml(s.id)}" class="session-logout" style="width:auto;padding:6px 12px;" ${s.state === 'DISCONNECTED' || s.state === 'LOGGED_OUT' ? 'disabled' : ''}>Log out</button>
+          <button data-id="${escapeHtml(s.id)}" class="session-remove secondary" style="width:auto;padding:6px 12px;">Remove</button>
+        </td>
+      </tr>`;
+  }).join('');
 
   body.querySelectorAll('.session-logout').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      await fetch(`/api/sessions/${btn.dataset.id}/logout`, { method: 'POST' });
-      loadWhatsapp();
+      btn.disabled = true;
+      const res = await fetch(`/api/sessions/${encodeURIComponent(btn.dataset.id)}/logout`, { method: 'POST' });
+      if (!res.ok) alert('Could not log out this session.');
+      await loadWhatsapp();
     });
   });
   body.querySelectorAll('.session-remove').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      if (!confirm('Remove this number? It will need to be paired again from scratch.')) return;
-      await fetch(`/api/sessions/${btn.dataset.id}`, { method: 'DELETE' });
-      loadWhatsapp();
+      if (!confirm('Remove this WhatsApp session? It will need to be paired again.')) return;
+      btn.disabled = true;
+      const res = await fetch(`/api/sessions/${encodeURIComponent(btn.dataset.id)}`, { method: 'DELETE' });
+      if (!res.ok) alert('Could not remove this session.');
+      await loadWhatsapp();
     });
   });
 }
+
+async function loadWhatsapp() {
+  const res = await fetch('/api/sessions');
+  if (!res.ok) return;
+  allSessions = await res.json();
+  renderWhatsappSessions();
+}
+
+document.getElementById('sessionSearch')?.addEventListener('input', renderWhatsappSessions);
+document.getElementById('refreshSessionsBtn')?.addEventListener('click', loadWhatsapp);
 
 const COMMAND_META_CACHE = new Map();
 
