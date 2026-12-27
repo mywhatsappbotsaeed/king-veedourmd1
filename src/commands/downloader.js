@@ -23,19 +23,95 @@ function sanitizeFileName(name) {
     .slice(0, 80) || 'track';
 }
 
-async function searchAndDownload(query) {
-  const results = await play.search(query, { limit: 1, source: { youtube: 'video' } });
-  if (!results.length) throw new Error('No results found for that search.');
-  const info = results[0];
+async function fetchJson(url, options = {}, timeoutMs = 20000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        'Accept': 'application/json',
+        ...(options.headers || {})
+      }
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
+async function fetchAudioBuffer(downloadUrl, timeoutMs = 45000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(downloadUrl, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+      }
+    });
+    if (!res.ok) throw new Error(`Audio download failed (${res.status})`);
+    const arrayBuf = await res.arrayBuffer();
+    const buf = Buffer.from(arrayBuf);
+    if (buf.length < 4096) throw new Error('Received invalid or empty audio file.');
+    return buf;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function downloadViaApis(videoUrl) {
+  const encoded = encodeURIComponent(videoUrl);
+  const endpoints = [
+    async () => {
+      const data = await fetchJson(`https://siputzx.my.id{encoded}`);
+      const link = data?.data?.dl || data?.data?.url || data?.result?.downloadUrl || data?.url;
+      if (!link) throw new Error('No audio link returned');
+      return fetchAudioBuffer(link);
+    },
+    async () => {
+      const data = await fetchJson(`https://giftedtech.web.id{encoded}`);
+      const link = data?.result?.download_url || data?.result?.url || data?.url;
+      if (!link) throw new Error('No audio link returned');
+      return fetchAudioBuffer(link);
+    },
+    async () => {
+      const data = await fetchJson(`https://davidcyriltech.my.id{encoded}`);
+      const link = data?.result?.download_url || data?.result?.url || data?.url;
+      if (!link) throw new Error('No audio link returned');
+      return fetchAudioBuffer(link);
+    },
+    async () => {
+      const data = await fetchJson(`https://ryzendesu.vip{encoded}`);
+      const link = data?.url || data?.data?.url;
+      if (!link) throw new Error('No audio link returned');
+      return fetchAudioBuffer(link);
+    }
+  ];
+
+  let lastErr = null;
+  for (const tryProvider of endpoints) {
+    try {
+      return await tryProvider();
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error('All audio download servers are temporarily busy.');
+}
+
+async function downloadViaPlayDl(videoUrl) {
   let streamInfo;
   try {
-    streamInfo = await play.stream(info.url);
+    streamInfo = await play.stream(videoUrl);
   } catch (_) {
-    streamInfo = await play.stream(info.url, { discordPlayerCompatibility: true });
+    streamInfo = await play.stream(videoUrl, { discordPlayerCompatibility: true });
   }
 
-  const buffer = await new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     const chunks = [];
     const out = new PassThrough();
     out.on('data', (c) => chunks.push(c));
@@ -48,6 +124,23 @@ async function searchAndDownload(query) {
       .on('error', (e) => reject(new Error(`Audio conversion failed: ${e.message}`)))
       .pipe(out, { end: true });
   });
+}
+
+async function searchAndDownload(query) {
+  const results = await play.search(query, { limit: 1, source: { youtube: 'video' } });
+  if (!results.length) throw new Error('No results found for that search.');
+  const info = results[0];
+
+  let buffer;
+  try {
+    buffer = await downloadViaApis(info.url);
+  } catch (apiErr) {
+    try {
+      buffer = await downloadViaPlayDl(info.url);
+    } catch (ytErr) {
+      throw new Error(`Could not fetch MP3 (${apiErr.message}). Try again in a moment.`);
+    }
+  }
 
   const thumbs = Array.isArray(info.thumbnails) ? info.thumbnails : [];
   const thumbnail = thumbs.length ? thumbs[thumbs.length - 1]?.url : null;
