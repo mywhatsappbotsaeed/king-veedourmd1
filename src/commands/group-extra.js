@@ -6,19 +6,26 @@ async function admin(sock,jid,who){const m=await sock.groupMetadata(jid),target=
 async function botAdmin(sock,jid){
   const metadata=await sock.groupMetadata(jid);
   const user=sock.user||{};
-  const identities=[user.id,user.lid,user.phoneNumber].filter(Boolean).map(normalizeJid);
-  const phone=user.phoneNumber||(String(user.id||'').endsWith('@s.whatsapp.net')?user.id:null);
-  if(phone&&sock.signalRepository?.lidMapping?.getLIDForPN){
-    try{const lid=await sock.signalRepository.lidMapping.getLIDForPN(normalizeJid(phone));if(lid)identities.push(normalizeJid(lid));}catch(_){}
+  const mapping=sock.signalRepository?.lidMapping;
+  const identities=new Set([user.id,user.lid,user.phoneNumber].filter(Boolean).map(normalizeJid));
+  const addIdentity=value=>{if(value)identities.add(normalizeJid(value));};
+  // Baileys may expose the linked session as a LID while group metadata
+  // identifies the same participant by phone JID (or the reverse).
+  for(const value of [...identities]){
+    try{
+      if(value.endsWith('@s.whatsapp.net')&&mapping?.getLIDForPN) addIdentity(await mapping.getLIDForPN(value));
+      if(value.endsWith('@lid')&&mapping?.getPNForLID) addIdentity(await mapping.getPNForLID(value));
+    }catch(_){}
   }
-  return metadata.participants.some(p=>
-    [p.id,p.lid,p.phoneNumber].filter(Boolean).some(id=>identities.includes(normalizeJid(id)))&&
-    (p.admin==='admin'||p.admin==='superadmin')
-  );
+  return metadata.participants.some(p=>{
+    const participantIds=[p.id,p.lid,p.phoneNumber].filter(Boolean).map(normalizeJid);
+    const matches=participantIds.some(id=>identities.has(id));
+    return matches&&(p.admin==='admin'||p.admin==='superadmin');
+  });
 }
 const reply=(s,m,t,a)=>s.sendMessage(m.key.remoteJid,{text:box(t,a)},{quoted:m});
 const target=(m)=>m.message?.extendedTextMessage?.contextInfo?.mentionedJid?.[0]||m.message?.extendedTextMessage?.contextInfo?.participant;
-async function allowed(s,m){const j=m.key.remoteJid;if(!groupOnly(j)){await reply(s,m,'ERROR',['GROUPS ONLY']);return false;}if(!(await admin(s,j,m.key.participant||m.key.remoteJid).catch(()=>false))&&!isOwner(m,s)){await reply(s,m,'DENIED',['GROUP ADMIN ONLY']);return false;}if(!(await botAdmin(s,j).catch(()=>false))){await reply(s,m,'ERROR',['Make the bot a group admin first.']);return false;}return true;}
+async function allowed(s,m){const j=m.key.remoteJid;if(!groupOnly(j)){await reply(s,m,'ERROR',['GROUPS ONLY']);return false;}if(!(await botAdmin(s,j).catch(()=>false))){await reply(s,m,'DENIED',['The WhatsApp session owner must be a group admin to use this command.']);return false;}return true;}
 function register(reg){
   reg('delete',{category:'GROUP',description:'Delete a replied message (group admin only)',handler:async(s,m)=>{if(!await allowed(s,m))return;const ctx=m.message?.extendedTextMessage?.contextInfo;if(!ctx?.stanzaId)return reply(s,m,'USAGE',['Reply to a message with .delete']);await s.sendMessage(m.key.remoteJid,{delete:{remoteJid:m.key.remoteJid,id:ctx.stanzaId,participant:ctx.participant||m.key.participant,fromMe:false}});}});
   reg('kick',{category:'GROUP',description:'Remove a mentioned or replied member (group admin only)',handler:async(s,m)=>{if(!await allowed(s,m))return;const who=target(m);if(!who)return reply(s,m,'USAGE',['Mention or reply to a member: .kick']);const r=await s.groupParticipantsUpdate(m.key.remoteJid,[who],'remove');return reply(s,m,'KICK',[`Result: ${r?.[0]?.status||'requested'}`]);}});
