@@ -13,7 +13,7 @@ async function isSenderAdmin(sock, jid, participant) {
 async function checkAntilink(sock, msg, text) {
   const jid = msg.key.remoteJid;
   if (!jid?.endsWith('@g.us')) return false;
-  const { settings } = store.getState();
+  const settings = store.getSessionSettings(sock.sessionId);
   if (!settings.antilink) return false;
   if (!LINK_REGEX.test(text)) return false;
 
@@ -27,9 +27,9 @@ async function checkAntilink(sock, msg, text) {
   return true;
 }
 
-async function handleGroupParticipantsUpdate(sock, update) {
+async function handleGroupParticipantsUpdate(sock, update, sessionId) {
   const { id: jid, participants, action } = update;
-  const { settings } = store.getState();
+  const settings = store.getSessionSettings(sessionId || sock.sessionId);
 
   if (action === 'add' && settings.welcomeEnabled) {
     for (const p of participants) {
@@ -83,7 +83,7 @@ function register(register) {
       const jid = msg.key.remoteJid;
       if (!jid.endsWith('@g.us')) return sock.sendMessage(jid, { text: box('ERROR', [toMonospace('GROUPS ONLY')]) }, { quoted: msg });
       const senderIsAdmin = await isSenderAdmin(sock, jid, msg.key.participant).catch(() => false);
-      if (!senderIsAdmin && !isOwner(msg)) return sock.sendMessage(jid, { text: box('DENIED', [toMonospace('ADMINS ONLY')]) }, { quoted: msg });
+      if (!senderIsAdmin && !isOwner(msg, sock)) return sock.sendMessage(jid, { text: box('DENIED', [toMonospace('ADMINS ONLY')]) }, { quoted: msg });
       const meta = await sock.groupMetadata(jid);
       const mentions = meta.participants.map((p) => p.id);
       const body = text || 'Attention everyone';
@@ -130,7 +130,7 @@ function register(register) {
     if (!isOwner(msg)) return sock.sendMessage(msg.key.remoteJid, { text: box('DENIED', [toMonospace('OWNER ONLY')]) }, { quoted: msg });
     const arg = (args[0] || '').toLowerCase();
     if (arg !== 'on' && arg !== 'off') return sock.sendMessage(msg.key.remoteJid, { text: box('USAGE', [`.${toMonospace(key)} on|off`]) }, { quoted: msg });
-    store.updateSettings({ [key]: arg === 'on' });
+    store.updateSessionSettings(sock.sessionId, { [key]: arg === 'on' });
     await sock.sendMessage(msg.key.remoteJid, { text: box('SUCCESS', [`*${toMonospace(label)}:* ${arg.toUpperCase()}`]) }, { quoted: msg });
   };
 
