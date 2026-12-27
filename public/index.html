@@ -3,119 +3,92 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>King Veedour MD — Dashboard</title>
+<meta name="theme-color" content="#11142b" />
+<title>King Veedour MD — Command Centre</title>
 <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
-
 <div id="loginScreen" class="center-screen">
-  <div class="card" style="width:340px;">
-    <div class="brand">
-      <h1>👑 King Veedour MD</h1>
-      <p>Owner Dashboard</p>
-    </div>
-    <input id="loginUser" placeholder="Username" />
-    <input id="loginPass" type="password" placeholder="Password" />
-    <button id="loginBtn">Sign in</button>
+  <div class="card login-card">
+    <div class="brand"><div class="brand-crown">👑</div><h1>King Veedour MD</h1><p>OWNER COMMAND CENTRE</p></div>
+    <label class="login-label" for="loginUser">Username</label>
+    <input id="loginUser" autocomplete="username" placeholder="Username" />
+    <label class="login-label" for="loginPass">Password</label>
+    <input id="loginPass" type="password" autocomplete="current-password" placeholder="Password" />
+    <button id="loginBtn">✨ Sign in to dashboard</button>
     <p class="error-text" id="loginError"></p>
-    <p style="text-align:center; margin-top:14px;"><a href="/pair.html">Go to WhatsApp pairing page</a></p>
+    <p class="login-foot"><a href="/pair.html">Connect a WhatsApp number →</a></p>
   </div>
 </div>
 
 <div id="app" class="app" style="display:none;">
-  <div class="sidebar">
-    <div class="logo">👑 King Veedour MD</div>
+  <aside class="sidebar">
+    <div class="logo"><span class="logo-mark">👑</span><span> KING VEEDOUR<small>BOT CONTROL CENTRE</small></span></div>
+    <div class="nav-caption">MAIN MENU</div>
     <nav>
-      <a href="#" data-section="overview" class="active">Dashboard</a>
-      <a href="#" data-section="whatsapp">WhatsApp</a>
-      <a href="#" data-section="commands">Commands</a>
-      <a href="#" data-section="autofeatures">Auto Features</a>
-      <a href="#" data-section="settings">Settings</a>
-      <a href="#" data-section="logs">Logs</a>
-      <a href="#" data-section="backup">Backup / Restore</a>
-      <a href="#" id="logoutLink">Log out</a>
+      <a href="#" data-section="overview" class="active"><span>📊</span> Dashboard</a>
+      <a href="#" data-section="whatsapp"><span>📱</span> WhatsApp</a>
+      <a href="#" data-section="commands"><span>⚡</span> Commands</a>
+      <a href="#" data-section="autofeatures"><span>🤖</span> Auto Features</a>
+      <a href="#" data-section="settings"><span>🎛️</span> All Settings</a>
+      <a href="#" data-section="logs"><span>📜</span> Activity Logs</a>
+      <a href="#" data-section="backup"><span>💾</span> Backup / Restore</a>
+      <a href="#" id="logoutLink" class="logout-link"><span>🚪</span> Log out</a>
     </nav>
-  </div>
+    <div class="sidebar-foot"><span class="live-dot"></span> Control centre ready</div>
+  </aside>
 
-  <div class="main">
+  <main class="main">
+    <header class="topbar"><div><p class="eyebrow">KING VEEDOUR MD / OWNER AREA</p><h1>Bot Command Centre</h1></div><div class="topbar-chip">👑 OWNER ACCESS</div></header>
     <section id="sec-overview" class="section active">
-      <h2>Dashboard Overview</h2>
+      <div class="section-heading"><div><p class="eyebrow">LIVE MONITOR</p><h2>Dashboard Overview</h2></div><span class="section-tag">● LIVE</span></div>
       <div class="grid" id="overviewGrid"></div>
     </section>
 
     <section id="sec-whatsapp" class="section">
-      <h2>WhatsApp Connections</h2>
-      <p style="color:#9fa89b; font-size:0.85rem;">Every number below is an independent connection — anyone can pair their own number from the pairing page, and the same bot runs on each one.</p>
-      <div class="session-toolbar">
-        <p id="sessionSummary" class="muted-cell">Loading WhatsApp sessions…</p>
-        <div class="session-tools">
-          <input id="sessionSearch" placeholder="Search number, session ID or status…" aria-label="Search WhatsApp sessions" />
-          <button id="refreshSessionsBtn" class="secondary" style="width:auto;">Refresh</button>
-        </div>
-      </div>
-      <table>
-        <thead><tr><th>Number / Session</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
-        <tbody id="sessionsBody"></tbody>
-      </table>
-      <p style="margin-top:14px;"><a href="/pair.html" target="_blank">Open pairing page (pair a new number)</a></p>
+      <div class="section-heading"><div><p class="eyebrow">LINKED DEVICES</p><h2>WhatsApp Connections</h2></div></div>
+      <p class="section-lead">Each paired number runs as an independent bot session. Manage connection status and remove sessions here.</p>
+      <div class="session-toolbar"><p id="sessionSummary" class="muted-cell">Loading WhatsApp sessions…</p><div class="session-tools"><input id="sessionSearch" placeholder="Search number, session ID or status…" aria-label="Search WhatsApp sessions" /><button id="refreshSessionsBtn" class="secondary" style="width:auto;">↻ Refresh</button></div></div>
+      <div class="table-wrap"><table><thead><tr><th>Number / Session</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead><tbody id="sessionsBody"></tbody></table></div>
+      <p class="section-foot"><a href="/pair.html" target="_blank" rel="noopener">＋ Open pairing page</a></p>
     </section>
 
     <section id="sec-commands" class="section">
-      <h2>Command Manager</h2>
-      <table>
-        <thead><tr><th>Command</th><th>Category</th><th>Description</th><th>Status</th><th></th></tr></thead>
-        <tbody id="commandsBody"></tbody>
-      </table>
+      <div class="section-heading"><div><p class="eyebrow">COMMAND LIBRARY</p><h2>Command Manager</h2></div></div>
+      <p class="section-lead">Search commands, filter by category and enable or disable individual commands.</p>
+      <div class="command-toolbar"><input id="commandSearch" placeholder="Search command or description…" aria-label="Search commands" /><select id="commandCategory" aria-label="Filter commands by category"><option value="">All categories</option></select><span id="commandSummary" class="muted-cell"></span></div>
+      <div class="table-wrap"><table><thead><tr><th>Command</th><th>Category</th><th>Description</th><th>Status</th><th>Action</th></tr></thead><tbody id="commandsBody"></tbody></table></div>
     </section>
 
     <section id="sec-autofeatures" class="section">
-      <h2>Auto Features</h2>
+      <div class="section-heading"><div><p class="eyebrow">AUTOMATION CONTROL</p><h2>Auto Features</h2></div></div>
       <div id="autoFeaturesBox"></div>
     </section>
 
     <section id="sec-settings" class="section">
-      <h2>Settings</h2>
-
-      <h3 style="color:#d4af37; font-size:1rem; margin-top:0;">Menu picture</h3>
-      <p style="font-size:0.82rem; color:#9fa89b; margin-top:-6px;">Shown as the image attached to <code>.menu</code>. PNG, JPEG or WEBP, up to 8MB.</p>
-      <div style="display:flex; align-items:center; gap:16px; margin-bottom:10px;">
-        <img id="menuPicPreview" src="" alt="" style="width:96px; height:96px; object-fit:cover; border-radius:10px; border:1px solid #333; display:none; background:#0f120f;" />
-        <div style="flex:1;">
-          <input type="file" id="menuPicFile" accept="image/png,image/jpeg,image/webp" />
-          <div style="display:flex; gap:8px; margin-top:8px;">
-            <button id="menuPicUploadBtn" style="width:auto; padding:8px 16px;">Upload picture</button>
-            <button id="menuPicRemoveBtn" class="secondary" style="width:auto; padding:8px 16px;">Remove</button>
-          </div>
-          <p class="error-text" id="menuPicMsg"></p>
-        </div>
+      <div class="section-heading"><div><p class="eyebrow">CONFIGURATION</p><h2>All Bot Settings</h2></div><span class="section-tag">CATEGORY BY CATEGORY</span></div>
+      <p class="section-lead">Every setting currently supported by the bot is grouped below. Global settings affect the bot; session settings affect only the selected WhatsApp number.</p>
+      <div class="picture-card">
+        <div><p class="eyebrow">MENU APPEARANCE</p><h3>Bot menu picture</h3><p class="settings-note">This image is attached to the WhatsApp <code>.menu</code> response. PNG, JPEG or WEBP, up to 8MB.</p></div>
+        <div class="picture-controls"><img id="menuPicPreview" src="" alt="Menu picture preview" /><div><input type="file" id="menuPicFile" accept="image/png,image/jpeg,image/webp" /><div class="button-row"><button id="menuPicUploadBtn" style="width:auto;">Upload picture</button><button id="menuPicRemoveBtn" class="secondary" style="width:auto;">Remove</button></div><p class="error-text" id="menuPicMsg"></p></div></div>
       </div>
-
       <div id="settingsForm"></div>
-      <button id="saveSettingsBtn" style="width:auto; padding:10px 20px; margin-top:10px;">Save settings</button>
-      <p class="success-text" id="settingsMsg"></p>
+      <button id="saveSettingsBtn" style="display:none;">Save settings</button><p class="success-text" id="settingsMsg"></p>
     </section>
 
     <section id="sec-logs" class="section">
-      <h2>Logs</h2>
-      <table>
-        <thead><tr><th>Time</th><th>Type</th><th>Message</th></tr></thead>
-        <tbody id="logsBody"></tbody>
-      </table>
+      <div class="section-heading"><div><p class="eyebrow">BOT HISTORY</p><h2>Activity Logs</h2></div></div>
+      <div class="table-wrap"><table><thead><tr><th>Time</th><th>Type</th><th>Message</th></tr></thead><tbody id="logsBody"></tbody></table></div>
     </section>
 
     <section id="sec-backup" class="section">
-      <h2>Backup &amp; Restore</h2>
-      <button style="width:auto; padding:10px 20px;" id="downloadBackupBtn">Download backup (.json)</button>
-      <div style="margin-top:20px;">
-        <label style="font-size:0.85rem; color:#9fa89b;">Restore from backup file</label>
-        <input type="file" id="restoreFile" accept="application/json" />
-        <button style="width:auto; padding:10px 20px;" id="restoreBtn">Restore</button>
-        <p class="success-text" id="restoreMsg"></p>
-      </div>
+      <div class="section-heading"><div><p class="eyebrow">DATA SAFETY</p><h2>Backup &amp; Restore</h2></div></div>
+      <div class="backup-card"><h3>⬇ Download configuration</h3><p class="section-lead">Save a copy of your bot settings, command states and configuration.</p><button style="width:auto;" id="downloadBackupBtn">Download backup (.json)</button></div>
+      <div class="backup-card"><h3>⬆ Restore configuration</h3><p class="section-lead">Restore settings from a previously downloaded JSON backup.</p><input type="file" id="restoreFile" accept="application/json" /><button style="width:auto;" id="restoreBtn">Restore backup</button><p class="success-text" id="restoreMsg"></p></div>
+      <p class="settings-note">WhatsApp login credentials are stored separately and are not included in the configuration backup.</p>
     </section>
-  </div>
+  </main>
 </div>
-
 <script src="/js/dashboard.js"></script>
 <script src="/js/advanced-settings.js"></script>
 </body>
