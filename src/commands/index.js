@@ -158,8 +158,12 @@ async function handleMessage(sock, msg, sessionId) {
   const reaction = commandEmoji(cmdName, meta.category);
 
   if (!store.isCommandEnabled(cmdName)) {
-    await reactToCommand(sock, msg, '⚠️');
-    await sock.sendMessage(msg.key.remoteJid, { text: box('DISABLED', [`*.${toMonospace(cmdName)}* ${toMonospace('IS CURRENTLY DISABLED')}`]) }, { quoted: msg });
+    await reactToCommand(sock, msg, reaction);
+    await sock.sendMessage(msg.key.remoteJid, { text: box('DISABLED', [
+      `*.${toMonospace(cmdName)}* ${toMonospace('IS CURRENTLY DISABLED')}`,
+      '📖 DETAILS: ' + (meta.description || 'Bot command'),
+      '🛠️ Ask the bot owner to enable this command.'
+    ]) }, { quoted: msg });
     return;
   }
 
@@ -174,15 +178,23 @@ async function handleMessage(sock, msg, sessionId) {
       store.updateUserProfile(senderId, { dailyUsageDate: today, dailyUsage: 0 });
     }
     if (Number(profile.dailyUsage) >= Number(profile.dailyLimit)) {
-      await reactToCommand(sock, msg, '⚠️');
-      await sock.sendMessage(msg.key.remoteJid, { text: box('DAILY LIMIT', [`You have reached your daily limit of ${profile.dailyLimit} commands.`]) }, { quoted: msg });
+      await reactToCommand(sock, msg, reaction);
+      await sock.sendMessage(msg.key.remoteJid, { text: box('DAILY LIMIT', [
+        `You have reached your daily limit of ${profile.dailyLimit} commands.`,
+        '📖 DETAILS: ' + (meta.description || 'Bot command'),
+        '⏱️ Your daily command allowance will reset on the next usage day.'
+      ]) }, { quoted: msg });
       return;
     }
   }
   const policy = store.getCommandPolicy(cmdName);
   if (!owner && !policy.allowedRoles.includes(role)) {
-    await reactToCommand(sock, msg, '🚫');
-    await sock.sendMessage(msg.key.remoteJid, { text: box('ACCESS DENIED', [`Your account role (${role}) cannot use .${cmdName}.`]) }, { quoted: msg });
+    await reactToCommand(sock, msg, reaction);
+    await sock.sendMessage(msg.key.remoteJid, { text: box('ACCESS DENIED', [
+      `Your account role (${role}) cannot use .${cmdName}.`,
+      '📖 DETAILS: ' + (meta.description || 'Bot command'),
+      '🔐 Contact the owner if you believe your access level is incorrect.'
+    ]) }, { quoted: msg });
     return;
   }
 
@@ -190,9 +202,13 @@ async function handleMessage(sock, msg, sessionId) {
   const cooldownKey = senderId + ':' + cmdName;
   const nextAllowedAt = commandCooldowns.get(cooldownKey) || 0;
   if (!owner && cooldownMs > 0 && Date.now() < nextAllowedAt) {
-    await reactToCommand(sock, msg, '⏳');
+    await reactToCommand(sock, msg, reaction);
     const remaining = Math.ceil((nextAllowedAt - Date.now()) / 1000);
-    await sock.sendMessage(msg.key.remoteJid, { text: box('COOLDOWN', [`Wait ${remaining} second(s) before using .${cmdName} again.`]) }, { quoted: msg });
+    await sock.sendMessage(msg.key.remoteJid, { text: box('COOLDOWN', [
+      `Wait ${remaining} second(s) before using .${cmdName} again.`,
+      '📖 DETAILS: ' + (meta.description || 'Bot command'),
+      '⏳ This cooldown helps keep command use fair and responsive.'
+    ]) }, { quoted: msg });
     return;
   }
 
