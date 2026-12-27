@@ -94,8 +94,6 @@ function register(register) {
         }, { quoted: msg });
       }
 
-      const mediaObj = image || video || audio;
-
       try {
         const target = { key: fullQuoted.key, message: inner };
         const buffer = await downloadMediaMessage(
@@ -144,12 +142,11 @@ function register(register) {
           }, { quoted: msg });
         }
       } catch (error) {
-        const debugInfo = `store=${Boolean(sock.msgCache)} size=${sock.msgCache?.size ?? 0} cached=${Boolean(cached)} key=${Boolean(mediaObj?.mediaKey)}`;
+        const reason = /decrypt|media.?key|empty media key|expired|not found|download|directPath/i.test(error.message)
+          ? 'WhatsApp blocked linked devices from downloading this view-once media (or it has already expired).'
+          : 'Could not process this media: ' + String(error.message || 'unknown error').slice(0, 180);
         await sock.sendMessage(jid, {
-          text: box('VV FAILED', [
-            String(error?.message || error || 'unknown error').slice(0, 220),
-            debugInfo
-          ])
+          text: box('VV FAILED', [reason, '📌 Ask the sender to share it as a normal photo or video if needed.'])
         }, { quoted: msg });
       }
     }
