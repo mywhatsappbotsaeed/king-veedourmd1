@@ -137,3 +137,36 @@ test('production startup refuses placeholder dashboard credentials', () => {
     process.env.SESSION_SECRET = previous.secret;
   }
 });
+
+
+test('public pairing session is bound to its submitted number and can be safely cancelled', async () => {
+  const instance = await listen(createServer());
+  const crypto = require('node:crypto');
+  try {
+    const pendingId = 'pending001';
+    const expectedNumber = '2348012345678';
+    store.addSession(pendingId, { id: pendingId, createdAt: Date.now(), phoneNumber: null });
+    store.updateSession(pendingId, {
+      pairingNumberHash: crypto.createHash('sha256').update(expectedNumber).digest('hex')
+    });
+
+    const wrongNumber = await fetch(instance.baseUrl + '/api/sessions/' + pendingId + '/pair', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ number: '2348099999999' })
+    });
+    assert.equal(wrongNumber.status, 403);
+
+    const cancel = await fetch(instance.baseUrl + '/api/sessions/' + pendingId + '/pending', { method: 'DELETE' });
+    assert.equal(cancel.status, 200);
+    assert.equal(store.getState().sessions[pendingId], undefined);
+
+    const pairedId = 'paired0001';
+    store.addSession(pairedId, { id: pairedId, createdAt: Date.now(), phoneNumber: expectedNumber });
+    const cannotCancelPaired = await fetch(instance.baseUrl + '/api/sessions/' + pairedId + '/pending', { method: 'DELETE' });
+    assert.equal(cannotCancelPaired.status, 409);
+    store.removeSession(pairedId);
+  } finally {
+    await instance.close();
+  }
+});
