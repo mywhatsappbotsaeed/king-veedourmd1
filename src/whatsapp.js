@@ -37,7 +37,8 @@ function getRuntime(sessionId) {
       pendingPairingNumber: null,
       authState: null,
       reconnectTimer: null,
-      stopping: false
+      stopping: false,
+      transportReady: false
     });
   }
   return runtime.get(sessionId);
@@ -63,6 +64,7 @@ async function startSession(sessionId) {
   const { version } = await fetchLatestBaileysVersion();
 
   rt.state = 'CONNECTING';
+  rt.transportReady = false;
 
   const sock = makeWASocket({
     version,
@@ -82,6 +84,8 @@ async function startSession(sessionId) {
 
     if (rt.sock !== sock || rt.stopping || !store.getState().sessions[sessionId]) return;
 
+    if (qr || connection === 'open') rt.transportReady = true;
+
     if (connection === 'open') {
       rt.state = 'CONNECTED';
       rt.lastConnectedAt = Date.now();
@@ -90,6 +94,7 @@ async function startSession(sessionId) {
       store.updateSession(sessionId, { phoneNumber, connectedAt: Date.now() });
       store.log('whatsapp', `Session ${sessionId} connected as ${sock.user?.id || 'unknown'}`);
     } else if (connection === 'close') {
+      rt.transportReady = false;
       const statusCode = lastDisconnect?.error?.output?.statusCode;
       const loggedOut = statusCode === DisconnectReason.loggedOut;
 
@@ -161,6 +166,33 @@ async function requestPairingCode(sessionId, phoneNumber) {
   store.log('pairing', `Pairing code requested for +${cleaned} (session ${sessionId})`);
 
   try {
+    // Do not call requestPairingCode against a socket that has only been
+    // constructed. Wait until Baileys has received WhatsApp's initial QR
+    // challenge (or the connection is already open).
+    if (!rt.transportReady) {
+      await new Promise((resolve, reject) => {
+        const sock = rt.sock;
+        let settled = false;
+        const finish = (error) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          sock.ev.off('connection.update', onUpdate);
+          error ? reject(error) : resolve();
+        };
+        const onUpdate = ({ qr, connection, lastDisconnect } = {}) => {
+          if (qr || connection === 'open') {
+            rt.transportReady = true;
+            finish();
+          } else if (connection === 'close') {
+            finish(lastDisconnect?.error || new Error('WhatsApp closed the connection before pairing was ready.'));
+          }
+        };
+        const timer = setTimeout(() => finish(new Error('Timed out while connecting to WhatsApp. Please request a new code.')), 20000);
+        sock.ev.on('connection.update', onUpdate);
+        if (rt.transportReady) finish();
+      });
+    }
     const code = await rt.sock.requestPairingCode(cleaned);
     store.log('pairing', `Pairing code issued for +${cleaned} (session ${sessionId})`);
     return code;
