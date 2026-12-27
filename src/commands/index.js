@@ -192,8 +192,17 @@ async function handleMessage(sock, msg, sessionId) {
           return async (jid, payload, options) => {
             if (payload && typeof payload === 'object' && !payload.react) {
               const next = { ...payload };
-              if (typeof next.text === 'string' && !next.text.startsWith('╭┈〔') && !(next.text.codePointAt(0) > 0x2600)) next.text = reaction + ' ' + next.text;
-              if (typeof next.caption === 'string' && !(next.caption.codePointAt(0) > 0x2600)) next.caption = reaction + ' ' + next.caption;
+              const botSettings = store.getSessionSettings(sessionId || sock.sessionId);
+              const botLabel = botSettings.botName || 'KING VEEDOUR MD';
+              const signature = '\n\n🤖 ' + botLabel + ' • .' + cmdName;
+              if (typeof next.text === 'string') {
+                if (!next.text.startsWith('╭┈〔') && !(next.text.codePointAt(0) > 0x2600)) next.text = reaction + ' ' + next.text;
+                if (!next.text.includes('🤖 ' + botLabel + ' • .')) next.text += signature;
+              }
+              if (typeof next.caption === 'string') {
+                if (!(next.caption.codePointAt(0) > 0x2600)) next.caption = reaction + ' ' + next.caption;
+                if (!next.caption.includes('🤖 ' + botLabel + ' • .')) next.caption += signature;
+              }
               return target.sendMessage(jid, next, options);
             }
             return target.sendMessage(jid, payload, options);
