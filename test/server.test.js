@@ -53,6 +53,32 @@ test('dashboard auth is protected and survives an application restart', async ()
 
     const settings = await fetch(instance.baseUrl + '/api/settings', { headers: { cookie } });
     assert.equal(settings.status, 200);
+
+    const globalUpdate = await fetch(instance.baseUrl + '/api/settings', {
+      method: 'POST',
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ prefix: '!', maxSessions: 501 })
+    });
+    assert.equal(globalUpdate.status, 200);
+    const globalSettings = await globalUpdate.json();
+    assert.equal(globalSettings.prefix, '!');
+    assert.equal(globalSettings.maxSessions, 500);
+
+    const sessionId = 'settings01';
+    store.addSession(sessionId, { id: sessionId, phoneNumber: '2348000000000' });
+    const sessionUpdate = await fetch(instance.baseUrl + '/api/sessions/' + sessionId + '/settings', {
+      method: 'POST',
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ mode: 'public', maintenance: true, autoReply: true, welcomeEnabled: true, prefix: '?' })
+    });
+    assert.equal(sessionUpdate.status, 200);
+    const sessionSettings = await sessionUpdate.json();
+    assert.equal(sessionSettings.mode, 'public');
+    assert.equal(sessionSettings.maintenance, true);
+    assert.equal(sessionSettings.autoReply, true);
+    assert.equal(sessionSettings.welcomeEnabled, true);
+    assert.equal(sessionSettings.prefix, '?');
+    store.removeSession(sessionId);
   } finally {
     await instance.close();
   }
