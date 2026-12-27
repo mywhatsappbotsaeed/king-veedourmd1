@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - upgrade/multi-session-admin-panel
+      - upgrade/colorful-admin-settings-v6
 
 jobs:
   test:
