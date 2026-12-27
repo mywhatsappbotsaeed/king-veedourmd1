@@ -19,6 +19,25 @@ const ALLOWED_IMAGE_TYPES = {
   'image/webp': 'webp'
 };
 
+// Lightweight per-IP throttling for the public pairing endpoints. For multi-instance
+// deployments, enforce an additional edge/WAF limit in front of this process.
+const publicLimits = new Map();
+function consumePublicLimit(key, limit, windowMs) {
+  const now = Date.now();
+  const entry = publicLimits.get(key);
+  if (!entry || now >= entry.resetAt) {
+    publicLimits.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= limit) return false;
+  entry.count += 1;
+  return true;
+}
+
+function validSessionId(id) {
+  return typeof id === 'string' && /^[A-Za-z0-9_-]{10}$/.test(id);
+}
+
 function createServer() {
   const app = express();
   app.use(express.json({ limit: '12mb' })); // raised limit: menu picture arrives as base64 JSON
@@ -61,20 +80,41 @@ function createServer() {
   // Starts a brand new session (its own WhatsApp connection) and returns its id.
   // The pairing page calls this once per "pair a number" attempt.
   app.post('/api/sessions', async (req, res) => {
+    const number = String(req.body?.number || '').replace(/[^0-9]/g, '');
+    if (number.length < 8 || number.length > 15) {
+      return res.status(400).json({ error: 'Enter a valid international phone number (8–15 digits).' });
+    }
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!consumePublicLimit(`create:${ip}`, 8, 60 * 60 * 1000)) {
+      return res.status(429).json({ error: 'Too many pairing sessions from this network. Try again later.' });
+    }
+    const maxSessions = Math.max(1, Math.min(Number(process.env.MAX_SESSIONS) || 50, 500));
+    if (store.listSessions().length >= maxSessions) {
+      return res.status(429).json({ error: 'The bot has reached its session capacity. Contact the owner.' });
+    }
+    let sessionId;
     try {
-      const sessionId = wa.createSession(req.body?.label || null);
+      sessionId = wa.createSession(null);
       await wa.startSession(sessionId);
       res.json({ sessionId });
     } catch (err) {
-      res.status(500).json({ error: err.message });
+      if (sessionId) wa.removeSession(sessionId);
+      res.status(500).json({ error: 'Could not start a WhatsApp session. Please try again.' });
+      store.log('error', `Public session start failed: ${err.message}`);
     }
   });
 
   app.post('/api/sessions/:id/pair', async (req, res) => {
-    const { number } = req.body || {};
-    if (!number) return res.status(400).json({ error: 'Phone number required' });
+    const { id } = req.params;
+    const number = String(req.body?.number || '').replace(/[^0-9]/g, '');
+    if (!validSessionId(id)) return res.status(400).json({ error: 'Invalid session.' });
+    if (number.length < 8 || number.length > 15) return res.status(400).json({ error: 'Enter a valid international phone number.' });
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    if (!consumePublicLimit(`pair:${ip}`, 6, 15 * 60 * 1000)) {
+      return res.status(429).json({ error: 'Too many pairing-code requests. Wait 15 minutes and try again.' });
+    }
     try {
-      const code = await wa.requestPairingCode(req.params.id, number);
+      const code = await wa.requestPairingCode(id, number);
       res.json({ code });
     } catch (err) {
       res.status(400).json({ error: err.message });
@@ -82,6 +122,7 @@ function createServer() {
   });
 
   app.get('/api/sessions/:id/status', (req, res) => {
+    if (!validSessionId(req.params.id)) return res.status(400).json({ error: 'Invalid session.' });
     res.json(wa.getStatus(req.params.id));
   });
 
@@ -91,11 +132,13 @@ function createServer() {
   });
 
   app.post('/api/sessions/:id/logout', requireAuth, async (req, res) => {
+    if (!validSessionId(req.params.id)) return res.status(400).json({ error: 'Invalid session.' });
     await wa.logoutSession(req.params.id);
     res.json({ ok: true });
   });
 
   app.delete('/api/sessions/:id', requireAuth, async (req, res) => {
+    if (!validSessionId(req.params.id)) return res.status(400).json({ error: 'Invalid session.' });
     await wa.logoutSession(req.params.id).catch(() => {});
     wa.removeSession(req.params.id);
     res.json({ ok: true });
