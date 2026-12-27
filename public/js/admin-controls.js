@@ -28,18 +28,20 @@
       return '<tr><td><strong>' + esc(u.userId) + '</strong></td><td>' + Number(u.commandsUsed || 0) + '</td>' +
         '<td><select data-role="' + esc(u.userId) + '"><option value="member" ' + (u.role === 'member' ? 'selected' : '') + '>Member</option><option value="premium" ' + (u.role === 'premium' ? 'selected' : '') + '>Premium</option><option value="admin" ' + (u.role === 'admin' ? 'selected' : '') + '>Admin</option></select></td>' +
         '<td><input type="number" min="0" max="3650" value="' + days + '" data-premium="' + esc(u.userId) + '" style="width:90px" /></td>' +
+        '<td><input type="number" min="0" max="10000" value="' + Number(u.dailyLimit || 0) + '" data-daily-limit="' + esc(u.userId) + '" style="width:90px" /></td>' +
         '<td><input type="checkbox" data-banned="' + esc(u.userId) + '" ' + (u.banned ? 'checked' : '') + ' aria-label="Ban user" /></td>' +
         '<td><button data-save-user="' + esc(u.userId) + '" style="width:auto">Save</button></td></tr>';
-    }).join('') : '<tr><td colspan="6" class="muted-cell">No users recorded yet. Users appear after they use a bot command.</td></tr>';
+    }).join('') : '<tr><td colspan="7" class="muted-cell">No users recorded yet. Users appear after they use a bot command.</td></tr>';
     $('adminUsersBody').querySelectorAll('[data-save-user]').forEach(btn => btn.addEventListener('click', async () => {
       const id = btn.dataset.saveUser;
       const rowControls = [...$('adminUsersBody').querySelectorAll('[data-role]')].find(el => el.dataset.role === id);
       const role = rowControls.value;
       const premiumDays = Number([...$('adminUsersBody').querySelectorAll('[data-premium]')].find(el => el.dataset.premium === id).value);
       const banned = [...$('adminUsersBody').querySelectorAll('[data-banned]')].find(el => el.dataset.banned === id).checked;
+      const dailyLimit = Number([...$('adminUsersBody').querySelectorAll('[data-daily-limit]')].find(el => el.dataset.dailyLimit === id).value);
       btn.disabled = true;
       try {
-        await api('/api/admin/users/' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify({ role, premiumDays, banned }) });
+        await api('/api/admin/users/' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify({ role, premiumDays, dailyLimit, banned }) });
         await loadUsers();
       } catch (err) { alert(err.message); }
       finally { btn.disabled = false; }
