@@ -99,7 +99,7 @@ function register(register) {
       const jid = msg.key.remoteJid;
       if (!jid.endsWith('@g.us')) return sock.sendMessage(jid, { text: box('ERROR', [toMonospace('GROUPS ONLY')]) }, { quoted: msg });
       const senderIsAdmin = await isSenderAdmin(sock, jid, msg.key.participant).catch(() => false);
-      if (!senderIsAdmin && !isOwner(msg)) return sock.sendMessage(jid, { text: box('DENIED', [toMonospace('ADMINS ONLY')]) }, { quoted: msg });
+      if (!senderIsAdmin && !isOwner(msg, sock)) return sock.sendMessage(jid, { text: box('DENIED', [toMonospace('ADMINS ONLY')]) }, { quoted: msg });
       const target = msg.message.extendedTextMessage?.contextInfo?.participant;
       if (!target) return sock.sendMessage(jid, { text: box('USAGE', [toMonospace('REPLY TO A MEMBER')]) }, { quoted: msg });
       const res = await sock.groupParticipantsUpdate(jid, [target], 'promote');
@@ -116,7 +116,7 @@ function register(register) {
       const jid = msg.key.remoteJid;
       if (!jid.endsWith('@g.us')) return sock.sendMessage(jid, { text: box('ERROR', [toMonospace('GROUPS ONLY')]) }, { quoted: msg });
       const senderIsAdmin = await isSenderAdmin(sock, jid, msg.key.participant).catch(() => false);
-      if (!senderIsAdmin && !isOwner(msg)) return sock.sendMessage(jid, { text: box('DENIED', [toMonospace('ADMINS ONLY')]) }, { quoted: msg });
+      if (!senderIsAdmin && !isOwner(msg, sock)) return sock.sendMessage(jid, { text: box('DENIED', [toMonospace('ADMINS ONLY')]) }, { quoted: msg });
       const target = msg.message.extendedTextMessage?.contextInfo?.participant;
       if (!target) return sock.sendMessage(jid, { text: box('USAGE', [toMonospace('REPLY TO AN ADMIN')]) }, { quoted: msg });
       const res = await sock.groupParticipantsUpdate(jid, [target], 'demote');
@@ -127,7 +127,7 @@ function register(register) {
   });
 
   const toggle = (key, label) => async (sock, msg, args) => {
-    if (!isOwner(msg)) return sock.sendMessage(msg.key.remoteJid, { text: box('DENIED', [toMonospace('OWNER ONLY')]) }, { quoted: msg });
+    if (!isOwner(msg, sock)) return sock.sendMessage(msg.key.remoteJid, { text: box('DENIED', [toMonospace('OWNER ONLY')]) }, { quoted: msg });
     const arg = (args[0] || '').toLowerCase();
     if (arg !== 'on' && arg !== 'off') return sock.sendMessage(msg.key.remoteJid, { text: box('USAGE', [`.${toMonospace(key)} on|off`]) }, { quoted: msg });
     store.updateSessionSettings(sock.sessionId, { [key]: arg === 'on' });
