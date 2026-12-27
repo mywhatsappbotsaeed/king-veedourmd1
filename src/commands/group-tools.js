@@ -65,6 +65,9 @@ reg('pin',{category:'GROUP',description:'Pin a replied group message (admin only
 reg('pinmsg',{category:'GROUP',description:'Alias for pin',handler:async(s,m)=>{if(!await guard(s,m))return;const q=quoted(m);if(!q)return send(s,m,'USAGE',['Reply to a message with .pinmsg']);await s.sendMessage(m.key.remoteJid,{pin:{type:1,time:86400,key:q.key}});return send(s,m,'SUCCESS',['Message pinned for 24 hours.']);}});
 reg('unpin',{category:'GROUP',description:'Unpin a replied group message (admin only)',handler:async(s,m)=>{if(!await guard(s,m))return;const q=quoted(m);if(!q)return send(s,m,'USAGE',['Reply to a pinned message with .unpin']);await s.sendMessage(m.key.remoteJid,{pin:{type:0,time:86400,key:q.key}});return send(s,m,'SUCCESS',['Unpin request sent.']);}});
 reg('broadcast',{category:'OWNER',description:'Broadcast a confirmed message to up to 25 groups (owner only)',handler:async(s,m,a,t)=>{if(!isOwner(m,s))return send(s,m,'DENIED',['OWNER ONLY']);if((a[0]||'').toLowerCase()!=='confirm'||!t)return send(s,m,'USAGE',['.broadcast confirm <message>','Sends to at most 25 groups connected to this WhatsApp session.']);const groups=await s.groupFetchAllParticipating(),ids=Object.keys(groups).slice(0,25);if(!ids.length)return send(s,m,'BROADCAST',['No groups are available.']);let sent=0,failed=0;for(const id of ids){try{await s.sendMessage(id,{text:t.slice(0,3000)});sent++;}catch(_){failed++;}await new Promise(resolve=>setTimeout(resolve,800));}return send(s,m,'BROADCAST',['Sent: '+sent,'Failed: '+failed,'Groups considered: '+ids.length]);}});
+reg('lockmedia',{category:'GROUP',description:'Block member media messages in this group (admin only)',handler:async(s,m)=>{if(!await guard(s,m))return;const st=store.getState(),g=st.groups[m.key.remoteJid]||(st.groups[m.key.remoteJid]={});g.lockMedia=true;store.save();return send(s,m,'SUCCESS',['Member media messages are now blocked.']);}});
+reg('unlockmedia',{category:'GROUP',description:'Allow member media messages in this group (admin only)',handler:async(s,m)=>{if(!await guard(s,m))return;const g=store.getState().groups[m.key.remoteJid];if(g)g.lockMedia=false;store.save();return send(s,m,'SUCCESS',['Member media messages are allowed again.']);}});
+reg('slowmode',{category:'GROUP',description:'Set a per-member message cooldown in seconds (admin only)',handler:async(s,m,a)=>{if(!await guard(s,m))return;const v=(a[0]||'').toLowerCase(),n=v==='off'?0:Number(v);if(!Number.isInteger(n)||n<0||n>300)return send(s,m,'USAGE',['.slowmode <0-300|off>']);const st=store.getState(),g=st.groups[m.key.remoteJid]||(st.groups[m.key.remoteJid]={});g.slowmode=n;store.save();return send(s,m,'SUCCESS',[n?'Slow mode: one message every '+n+' seconds.':'Slow mode disabled.']);}});
 }
 const rateBuckets=new Map();
 async function checkGroupFilters(sock,msg,text){
@@ -72,8 +75,11 @@ async function checkGroupFilters(sock,msg,text){
  const sender=msg.key.participant||'';const g=store.getState().groups[jid]||{};
  if(g.banned&&Object.keys(g.banned).some(id=>normalizeJid(id)===normalizeJid(sender))){await sock.sendMessage(jid,{delete:msg.key}).catch(()=>{});return true;}
  if(g.antibadword&&(g.badwords||[]).some(w=>w&&String(text).toLowerCase().includes(w))){await sock.sendMessage(jid,{delete:msg.key}).catch(()=>{});return true;}
+ const media=['imageMessage','videoMessage','audioMessage','documentMessage','stickerMessage'].some(k=>!!msg.message?.[k]);
+ if(g.lockMedia&&media){await sock.sendMessage(jid,{delete:msg.key}).catch(()=>{});return true;}
  const mentions=msg.message?.extendedTextMessage?.contextInfo?.mentionedJid||[];
  if(g.antitag&&mentions.length>=5){await sock.sendMessage(jid,{delete:msg.key}).catch(()=>{});return true;}
+ if(g.slowmode){const now=Date.now(),key='slow|'+jid+'|'+sender,last=rateBuckets.get(key)||0;if(now-last<g.slowmode*1000){await sock.sendMessage(jid,{delete:msg.key}).catch(()=>{});return true;}rateBuckets.set(key,now);}
  if(g.antispam){const now=Date.now(),key=jid+'|'+sender,arr=(rateBuckets.get(key)||[]).filter(t=>now-t<10000);arr.push(now);rateBuckets.set(key,arr);if(arr.length>(g.antispamLimit||6)){await sock.sendMessage(jid,{delete:msg.key}).catch(()=>{});return true;}}
  return false;
 }
