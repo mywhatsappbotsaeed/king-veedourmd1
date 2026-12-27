@@ -114,20 +114,16 @@ function validSessionId(id) {
 function createServer() {
   const production = process.env.NODE_ENV === 'production';
   if (production && (
-    !process.env.ADMIN_USERNAME ||
-    process.env.ADMIN_USERNAME.toLowerCase() === 'admin' ||
-    process.env.ADMIN_USERNAME === 'choose-a-unique-username' ||
     !process.env.ADMIN_PASSWORD ||
     process.env.ADMIN_PASSWORD.length < 16 ||
     process.env.ADMIN_PASSWORD === 'change-this-password' ||
     process.env.ADMIN_PASSWORD.startsWith('replace-') ||
-    process.env.ADMIN_PASSWORD === process.env.ADMIN_USERNAME ||
     !process.env.SESSION_SECRET ||
     process.env.SESSION_SECRET.length < 32 ||
     process.env.SESSION_SECRET === 'change-this-to-a-long-random-string' ||
     process.env.SESSION_SECRET.startsWith('replace-')
   )) {
-    throw new Error('Production security configuration is incomplete: set a unique ADMIN_USERNAME, an ADMIN_PASSWORD of at least 16 characters, and a random SESSION_SECRET of at least 32 characters.');
+    throw new Error('Production security configuration is incomplete: set an ADMIN_PASSWORD of at least 16 characters and a random SESSION_SECRET of at least 32 characters.');
   }
 
   const app = express();
@@ -165,19 +161,18 @@ function createServer() {
       return res.status(429).json({ error: 'Too many login attempts. Wait 15 minutes and try again.' });
     }
 
-    const { username, password } = req.body || {};
-    const configuredUser = process.env.ADMIN_USERNAME;
+    const { password } = req.body || {};
     const configuredPassword = process.env.ADMIN_PASSWORD;
-    if (!configuredUser || !configuredPassword) {
-      return res.status(503).json({ error: 'Dashboard login is not configured. Set ADMIN_USERNAME and ADMIN_PASSWORD.' });
+    if (!configuredPassword) {
+      return res.status(503).json({ error: 'Dashboard login is not configured. Set ADMIN_PASSWORD.' });
     }
     const safeEqual = (left, right) => {
       const a = Buffer.from(String(left ?? ''));
       const b = Buffer.from(String(right ?? ''));
       return a.length === b.length && crypto.timingSafeEqual(a, b);
     };
-    if (!safeEqual(username, configuredUser) || !safeEqual(password, configuredPassword)) {
-      return res.status(401).json({ error: 'Invalid username or password.' });
+    if (!safeEqual(password, configuredPassword)) {
+      return res.status(401).json({ error: 'Invalid password.' });
     }
 
     publicLimits.delete(limitKey);
