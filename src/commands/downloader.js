@@ -23,6 +23,16 @@ function sanitizeFileName(name) {
     .slice(0, 80) || 'track';
 }
 
+function extractVideoId(videoUrl) {
+  try {
+    const u = new URL(videoUrl);
+    if (u.hostname.includes('youtu.be')) return u.pathname.replace('/', '').trim();
+    return u.searchParams.get('v') || '';
+  } catch (_) {
+    return '';
+  }
+}
+
 async function fetchJson(url, options = {}, timeoutMs = 20000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -63,29 +73,92 @@ async function fetchAudioBuffer(downloadUrl, timeoutMs = 45000) {
   }
 }
 
+function convertUrlToMp3Buffer(streamUrl) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    const out = new PassThrough();
+    out.on('data', (c) => chunks.push(c));
+    out.on('end', () => resolve(Buffer.concat(chunks)));
+    out.on('error', reject);
+
+    ffmpeg(streamUrl)
+      .audioBitrate(128)
+      .format('mp3')
+      .on('error', (e) => reject(new Error(`Audio conversion failed: ${e.message}`)))
+      .pipe(out, { end: true });
+  });
+}
+
+async function downloadViaInnertube(videoUrl) {
+  const videoId = extractVideoId(videoUrl);
+  if (!videoId) throw new Error('Invalid YouTube video ID');
+
+  const data = await fetchJson('https://youtube.com', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': 'com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)'
+    },
+    body: JSON.stringify({
+      videoId,
+      context: {
+        client: {
+          clientName: 'IOS',
+          clientVersion: '19.29.1',
+          deviceMake: 'Apple',
+          deviceModel: 'iPhone16,2',
+          osName: 'iPhone',
+          osVersion: '17.5.1.21F90',
+          hl: 'en',
+          gl: 'US'
+        }
+      }
+    })
+  });
+
+  const formats = [
+    ...(data?.streamingData?.adaptiveFormats || []),
+    ...(data?.streamingData?.formats || [])
+  ];
+  const audioFormat = formats
+    .filter((f) => f.url && String(f.mimeType || '').startsWith('audio/'))
+    .sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))[0];
+
+  if (!audioFormat?.url) throw new Error('No direct audio stream returned');
+  return convertUrlToMp3Buffer(audioFormat.url);
+}
+
 async function downloadViaApis(videoUrl) {
-  const encoded = encodeURIComponent(videoUrl);
   const endpoints = [
     async () => {
-      const data = await fetchJson(`https://siputzx.my.id{encoded}`);
+      const u = new URL('https://siputzx.my.id');
+      u.searchParams.set('url', videoUrl);
+      const data = await fetchJson(u.toString());
       const link = data?.data?.dl || data?.data?.url || data?.result?.downloadUrl || data?.url;
       if (!link) throw new Error('No audio link returned');
       return fetchAudioBuffer(link);
     },
     async () => {
-      const data = await fetchJson(`https://giftedtech.web.id{encoded}`);
+      const u = new URL('https://giftedtech.web.id');
+      u.searchParams.set('apikey', 'gifted');
+      u.searchParams.set('url', videoUrl);
+      const data = await fetchJson(u.toString());
       const link = data?.result?.download_url || data?.result?.url || data?.url;
       if (!link) throw new Error('No audio link returned');
       return fetchAudioBuffer(link);
     },
     async () => {
-      const data = await fetchJson(`https://davidcyriltech.my.id{encoded}`);
+      const u = new URL('https://davidcyriltech.my.id');
+      u.searchParams.set('url', videoUrl);
+      const data = await fetchJson(u.toString());
       const link = data?.result?.download_url || data?.result?.url || data?.url;
       if (!link) throw new Error('No audio link returned');
       return fetchAudioBuffer(link);
     },
     async () => {
-      const data = await fetchJson(`https://ryzendesu.vip{encoded}`);
+      const u = new URL('https://ryzendesu.vip');
+      u.searchParams.set('url', videoUrl);
+      const data = await fetchJson(u.toString());
       const link = data?.url || data?.data?.url;
       if (!link) throw new Error('No audio link returned');
       return fetchAudioBuffer(link);
@@ -103,29 +176,6 @@ async function downloadViaApis(videoUrl) {
   throw lastErr || new Error('All audio download servers are temporarily busy.');
 }
 
-async function downloadViaPlayDl(videoUrl) {
-  let streamInfo;
-  try {
-    streamInfo = await play.stream(videoUrl);
-  } catch (_) {
-    streamInfo = await play.stream(videoUrl, { discordPlayerCompatibility: true });
-  }
-
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    const out = new PassThrough();
-    out.on('data', (c) => chunks.push(c));
-    out.on('end', () => resolve(Buffer.concat(chunks)));
-    out.on('error', reject);
-
-    ffmpeg(streamInfo.stream)
-      .audioBitrate(128)
-      .format('mp3')
-      .on('error', (e) => reject(new Error(`Audio conversion failed: ${e.message}`)))
-      .pipe(out, { end: true });
-  });
-}
-
 async function searchAndDownload(query) {
   const results = await play.search(query, { limit: 1, source: { youtube: 'video' } });
   if (!results.length) throw new Error('No results found for that search.');
@@ -133,12 +183,12 @@ async function searchAndDownload(query) {
 
   let buffer;
   try {
-    buffer = await downloadViaApis(info.url);
-  } catch (apiErr) {
+    buffer = await downloadViaInnertube(info.url);
+  } catch (innertubeErr) {
     try {
-      buffer = await downloadViaPlayDl(info.url);
-    } catch (ytErr) {
-      throw new Error(`Could not fetch MP3 (${apiErr.message}). Try again in a moment.`);
+      buffer = await downloadViaApis(info.url);
+    } catch (apiErr) {
+      throw new Error(`Could not fetch MP3 (${innertubeErr.message} / ${apiErr.message}).`);
     }
   }
 
