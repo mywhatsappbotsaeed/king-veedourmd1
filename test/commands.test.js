@@ -136,6 +136,12 @@ test('user bans, command roles and cooldown policies are enforced', async () => 
     sent.length = 0;
     await handleMessage(sock, msg, sessionId);
     assert.ok(sent.some(x => String(x.text || '').includes('COOLDOWN')));
+
+    sent.length = 0;
+    store.updateCommandPolicy('ping', { allowedRoles: ['premium'], cooldownSeconds: 0 });
+    store.updateUserProfile(userId, { role: 'premium', dailyLimit: 1, dailyUsageDate: new Date().toISOString().slice(0, 10), dailyUsage: 1 });
+    await handleMessage(sock, msg, sessionId);
+    assert.ok(sent.some(x => String(x.text || '').includes('DAILY LIMIT')));
   } finally {
     store.removeSession(sessionId);
     delete store.getState().users[userId];
