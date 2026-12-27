@@ -8,7 +8,7 @@
 </head>
 <body>
 <div class="center-screen">
-  <div class="card" style="width: 380px;">
+  <div class="card pairing-card">
     <div class="brand">
       <h1>👑 King Veedour MD</h1>
       <p>WhatsApp Pairing</p>
@@ -22,16 +22,20 @@
     <div id="formStep">
       <label style="font-size:0.85rem; color:#9fa89b;">WhatsApp number (with country code, no + or spaces)</label>
       <input id="numberInput" placeholder="2348012345678" />
-      <button id="generateBtn">GENERATE PAIRING CODE</button>
+      <button id="generateBtn" type="button">REQUEST WHATSAPP CODE</button>
       <p class="error-text" id="errorText"></p>
     </div>
 
     <div id="codeStep" style="display:none;">
-      <p style="text-align:center; color:#9fa89b; font-size:0.85rem;">
+      <p class="pair-instructions">
         Open WhatsApp → Linked Devices → Link with phone number, then enter this code:
       </p>
-      <div class="pair-code" id="pairCode">------</div>
-      <button class="secondary" id="backBtn">Use a different number</button>
+      <div class="pair-code" id="pairCode" aria-live="polite">------</div>
+      <div class="pair-actions">
+        <button id="copyCodeBtn" type="button">📋 Copy pairing code</button>
+        <button class="secondary" id="backBtn" type="button">Use a different number</button>
+      </div>
+      <p class="pair-copy-status" id="copyStatus" role="status"></p>
     </div>
 
     <p style="text-align:center; margin-top:16px;">
