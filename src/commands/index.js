@@ -36,8 +36,8 @@ function getText(msg) {
   );
 }
 
-async function applyAutoFeatures(sock, msg) {
-  const { settings } = store.getState();
+async function applyAutoFeatures(sock, msg, sessionId) {
+  const settings = store.getSessionSettings(sessionId || sock.sessionId);
   const jid = msg.key.remoteJid;
   if (msg.key.fromMe) return;
 
@@ -54,13 +54,13 @@ async function applyAutoFeatures(sock, msg) {
   }
 }
 
-async function handleMessage(sock, msg) {
+async function handleMessage(sock, msg, sessionId) {
   if (!msg.message) return;
 
-  await applyAutoFeatures(sock, msg).catch(() => {});
+  await applyAutoFeatures(sock, msg, sessionId).catch(() => {});
 
   const text = getText(msg).trim();
-  const { settings } = store.getState();
+  const settings = store.getSessionSettings(sessionId || sock.sessionId);
   const prefix = settings.prefix || '.';
 
   const wasRemoved = await checkAntilink(sock, msg, text).catch(() => false);
