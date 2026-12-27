@@ -298,7 +298,8 @@ const EDITABLE_FIELDS = [
   ['autoReplyText', 'Auto-reply message', 'textarea'],
   ['welcomeText', 'Welcome message ({user} = mention)', 'textarea'],
   ['goodbyeText', 'Goodbye message ({user} = mention)', 'textarea'],
-  ['autoReactEmoji', 'Auto-react emoji', 'text']
+  ['autoReactEmoji', 'Auto-react emoji', 'text'],
+  ['maxSessions', 'Maximum paired WhatsApp numbers (1–500)', 'number']
 ];
 
 function renderSettingsForm() {
@@ -306,15 +307,15 @@ function renderSettingsForm() {
   form.innerHTML = EDITABLE_FIELDS.map(([key, label, type]) => `
     <label style="display:block; font-size:0.85rem; color:#9fa89b; margin-top:10px;">${label}</label>
     ${type === 'textarea'
-      ? `<textarea data-key="${key}" rows="2" style="width:100%; background:#0f120f; color:#fff; border:1px solid #333; border-radius:8px; padding:10px;">${currentSettings[key] || ''}</textarea>`
-      : `<input data-key="${key}" value="${(currentSettings[key] || '').toString().replace(/"/g, '&quot;')}" />`}
+      ? `<textarea data-key="${key}" rows="2" style="width:100%; background:#0f120f; color:#fff; border:1px solid #333; border-radius:8px; padding:10px;">${escapeHtml(currentSettings[key] || '')}</textarea>`
+      : `<input data-key="${key}" type="${type === 'number' ? 'number' : 'text'}" ${type === 'number' ? 'min="1" max="500" step="1"' : ''} value="${escapeHtml(currentSettings[key] ?? '')}" />`}
   `).join('');
 }
 
 document.getElementById('saveSettingsBtn').addEventListener('click', async () => {
   const patch = {};
   document.querySelectorAll('#settingsForm [data-key]').forEach((el) => {
-    patch[el.dataset.key] = el.value;
+    patch[el.dataset.key] = el.type === 'number' ? Number(el.value) : el.value;
   });
   const res = await fetch('/api/settings', {
     method: 'POST',
