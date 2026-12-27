@@ -142,7 +142,10 @@ async function handleMessage(sock, msg, sessionId) {
   const meta = registry.get(cmdName);
   if (!meta) return; // unknown command: stay silent, don't spam groups
 
-  const reaction = commandEmoji(cmdName, meta.category);\n\n  if (!store.isCommandEnabled(cmdName)) {\n    await reactToCommand(sock, msg, '⚠️');
+  const reaction = commandEmoji(cmdName, meta.category);
+
+  if (!store.isCommandEnabled(cmdName)) {
+    await reactToCommand(sock, msg, '⚠️');
     await sock.sendMessage(msg.key.remoteJid, { text: box('DISABLED', [`*.${toMonospace(cmdName)}* ${toMonospace('IS CURRENTLY DISABLED')}`]) }, { quoted: msg });
     return;
   }
@@ -157,13 +160,15 @@ async function handleMessage(sock, msg, sessionId) {
       profile.dailyUsage = 0;
       store.updateUserProfile(senderId, { dailyUsageDate: today, dailyUsage: 0 });
     }
-    if (Number(profile.dailyUsage) >= Number(profile.dailyLimit)) {\n      await reactToCommand(sock, msg, '⚠️');
+    if (Number(profile.dailyUsage) >= Number(profile.dailyLimit)) {
+      await reactToCommand(sock, msg, '⚠️');
       await sock.sendMessage(msg.key.remoteJid, { text: box('DAILY LIMIT', [`You have reached your daily limit of ${profile.dailyLimit} commands.`]) }, { quoted: msg });
       return;
     }
   }
   const policy = store.getCommandPolicy(cmdName);
-  if (!owner && !policy.allowedRoles.includes(role)) {\n    await reactToCommand(sock, msg, '🚫');
+  if (!owner && !policy.allowedRoles.includes(role)) {
+    await reactToCommand(sock, msg, '🚫');
     await sock.sendMessage(msg.key.remoteJid, { text: box('ACCESS DENIED', [`Your account role (${role}) cannot use .${cmdName}.`]) }, { quoted: msg });
     return;
   }
@@ -171,14 +176,16 @@ async function handleMessage(sock, msg, sessionId) {
   const cooldownMs = Math.max(0, Math.min(Number(policy.cooldownSeconds) || 0, 86400)) * 1000;
   const cooldownKey = senderId + ':' + cmdName;
   const nextAllowedAt = commandCooldowns.get(cooldownKey) || 0;
-  if (!owner && cooldownMs > 0 && Date.now() < nextAllowedAt) {\n    await reactToCommand(sock, msg, '⏳');
+  if (!owner && cooldownMs > 0 && Date.now() < nextAllowedAt) {
+    await reactToCommand(sock, msg, '⏳');
     const remaining = Math.ceil((nextAllowedAt - Date.now()) / 1000);
     await sock.sendMessage(msg.key.remoteJid, { text: box('COOLDOWN', [`Wait ${remaining} second(s) before using .${cmdName} again.`]) }, { quoted: msg });
     return;
   }
 
   try {
-    await meta.handler(sock, msg, args, argText);\n    await reactToCommand(sock, msg, reaction);
+    await meta.handler(sock, msg, args, argText);
+    await reactToCommand(sock, msg, reaction);
     if (!owner && cooldownMs > 0) commandCooldowns.set(cooldownKey, Date.now() + cooldownMs);
     if (!owner && Number(profile.dailyLimit) > 0) {
       store.updateUserProfile(senderId, { dailyUsageDate: today, dailyUsage: Number(profile.dailyUsage || 0) + 1 });
@@ -186,6 +193,7 @@ async function handleMessage(sock, msg, sessionId) {
     store.incCommandCount(cmdName, senderId);
     store.log('command', `${cmdName} executed in ${msg.key.remoteJid}`);
   } catch (err) {
+    await reactToCommand(sock, msg, '❌');
     store.log('command', `${cmdName} failed: ${err.message}`);
     await sock.sendMessage(msg.key.remoteJid, { text: box('ERROR', [`*.${toMonospace(cmdName)}* failed: ${err.message}`]) }, { quoted: msg }).catch(() => {});
   }
