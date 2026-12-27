@@ -224,7 +224,7 @@ function createServer() {
     const stringFields = {
       prefix: 3, autoReplyText: 500, welcomeText: 500, goodbyeText: 500, autoReactEmoji: 16
     };
-    const booleanFields = ['autoReply', 'autoReact', 'autoRead', 'autoTyping', 'welcomeEnabled', 'goodbyeEnabled', 'antilink'];
+    const booleanFields = ['autoReply', 'autoReact', 'autoRead', 'autoTyping', 'autoViewStatus', 'autoReactStatus', 'welcomeEnabled', 'goodbyeEnabled', 'antilink'];
     const patch = {};
     for (const [key, max] of Object.entries(stringFields)) {
       if (typeof input[key] === 'string') patch[key] = input[key].trim().slice(0, max);
