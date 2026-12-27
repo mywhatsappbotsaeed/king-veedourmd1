@@ -15,11 +15,10 @@ async function checkSession() {
 }
 
 document.getElementById('loginBtn').addEventListener('click', async () => {
-  const username = document.getElementById('loginUser').value;
   const password = document.getElementById('loginPass').value;
-  const res = await fetch('/api/login', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});
+  const res = await fetch('/api/login', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})});
   if (res.ok) checkSession();
-  else document.getElementById('loginError').textContent = 'Invalid username or password.';
+  else document.getElementById('loginError').textContent = 'Invalid password.';
 });
 
 function initDashboard() {
