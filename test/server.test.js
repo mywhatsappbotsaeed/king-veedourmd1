@@ -238,6 +238,18 @@ test('advanced admin APIs manage users, groups, command policies, integrations a
     assert.equal(integrations.status, 200);
     assert.equal((await integrations.json()).ai.provider, 'openai');
 
+    const saveIntegration = await fetch(instance.baseUrl + '/api/admin/integrations', {
+      method: 'POST', headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'gpt-test-model', apiKey: 'sk-test-secret-value-not-to-expose' })
+    });
+    assert.equal(saveIntegration.status, 200);
+    assert.equal(store.getSecret('OPENAI_API_KEY', process.env.SESSION_SECRET), 'sk-test-secret-value-not-to-expose');
+    const safeIntegration = await fetch(instance.baseUrl + '/api/admin/integrations', { headers: { cookie } });
+    const safeIntegrationBody = await safeIntegration.text();
+    assert.equal(safeIntegrationBody.includes('sk-test-secret-value-not-to-expose'), false);
+    assert.equal(store.getState().settings.aiModel, 'gpt-test-model');
+    assert.equal(store.backup().includes('sk-test-secret-value-not-to-expose'), false);
+
     const plugins = await fetch(instance.baseUrl + '/api/admin/plugins', { headers: { cookie } });
     assert.equal(plugins.status, 200);
     assert.ok((await plugins.json()).length > 0);
