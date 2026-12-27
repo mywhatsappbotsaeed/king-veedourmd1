@@ -262,7 +262,7 @@ async function handleMessage(sock, msg, sessionId) {
       ];
       if (argText) lines.push('📝 REQUEST: ' + argText.slice(0, 180));
       await sock.sendMessage(msg.key.remoteJid, {
-        text: box('COMMAND COMPLETE', lines) + '\\n\\n🤖 ' + botLabel + ' • .' + cmdName
+        text: reaction + ' ' + box('COMMAND COMPLETE', lines) + '\n\n🤖 ' + botLabel + ' • .' + cmdName
       }, { quoted: msg });
     }
     if (!owner && cooldownMs > 0) commandCooldowns.set(cooldownKey, Date.now() + cooldownMs);
