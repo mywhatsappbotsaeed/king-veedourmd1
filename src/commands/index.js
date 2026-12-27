@@ -9,6 +9,7 @@ const groupExtra = require('./group-extra');
 const groupTools = require('./group-tools');
 const { checkAntilink } = require('./group');
 const { toMonospace, box } = require('../font');
+const { isOwner } = require('./general');
 
 // name -> { category, description, handler(sock, msg, args, text) }
 const registry = new Map();
@@ -65,6 +66,8 @@ async function handleMessage(sock, msg, sessionId) {
 
   const text = getText(msg).trim();
   const settings = store.getSessionSettings(sessionId || sock.sessionId);
+  if (settings.maintenance && !isOwner(msg, sock)) return;
+  if ((settings.mode || 'private') === 'private' && msg.key.remoteJid?.endsWith('@g.us') && !isOwner(msg, sock)) return;
   const prefix = settings.prefix || '.';
 
   const wasRemoved = await checkAntilink(sock, msg, text).catch(() => false);
