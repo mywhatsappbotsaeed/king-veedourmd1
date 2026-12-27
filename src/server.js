@@ -458,7 +458,7 @@ function createServer() {
     if (input.premiumDays !== undefined) {
       if (!Number.isInteger(input.premiumDays) || input.premiumDays < 0 || input.premiumDays > 3650) return res.status(400).json({ error: 'Premium days must be between 0 and 3650.' });
       patch.premiumUntil = input.premiumDays === 0 ? 0 : Date.now() + input.premiumDays * 86400000;
-      if (input.premiumDays > 0 && !patch.role) patch.role = 'premium';
+      if (input.premiumDays > 0 && patch.role !== 'admin') patch.role = 'premium';
     }
     if (input.note !== undefined) {
       if (typeof input.note !== 'string') return res.status(400).json({ error: 'Note must be text.' });
