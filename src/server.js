@@ -160,7 +160,8 @@ function createServer() {
   app.post('/api/login', (req, res) => {
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
     const limitKey = 'login:' + ip;
-    if (!consumePublicLimit(limitKey, 8, 15 * 60 * 1000)) {
+    const security = store.getState().settings;
+    if (!consumePublicLimit(limitKey, security.loginMaxAttempts || 8, (security.loginWindowMinutes || 15) * 60 * 1000)) {
       return res.status(429).json({ error: 'Too many login attempts. Wait 15 minutes and try again.' });
     }
 
@@ -209,7 +210,8 @@ function createServer() {
       return res.status(400).json({ error: 'Enter a valid international phone number (8–15 digits).' });
     }
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
-    if (!consumePublicLimit(`create:${ip}`, 8, 60 * 60 * 1000)) {
+    const security = store.getState().settings;
+    if (!consumePublicLimit(`create:${ip}`, security.pairCreateLimit || 8, (security.pairCreateWindowMinutes || 60) * 60 * 1000)) {
       return res.status(429).json({ error: 'Too many pairing sessions from this network. Try again later.' });
     }
     const maxSessions = Math.max(1, Math.min(Number(store.getState().settings.maxSessions) || Number(process.env.MAX_SESSIONS) || 50, 500));
@@ -244,7 +246,8 @@ function createServer() {
       return res.status(403).json({ error: 'This pairing session was created for a different phone number. Start a new pairing session.' });
     }
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
-    if (!consumePublicLimit(`pair:${ip}`, 6, 15 * 60 * 1000)) {
+    const security = store.getState().settings;
+    if (!consumePublicLimit(`pair:${ip}`, security.pairCodeLimit || 6, (security.pairCodeWindowMinutes || 15) * 60 * 1000)) {
       return res.status(429).json({ error: 'Too many pairing-code requests. Wait 15 minutes and try again.' });
     }
     try {
@@ -338,7 +341,7 @@ function createServer() {
     const allowed = {
       botName: ['string', 40], ownerName: ['string', 40], ownerNumber: ['string', 20],
       prefix: ['string', 3], autoReplyText: ['string', 500], welcomeText: ['string', 500],
-      goodbyeText: ['string', 500], autoReactEmoji: ['string', 16]
+      goodbyeText: ['string', 500], autoReactEmoji: ['string', 16], aiModel: ['string', 80]
     };
     const booleans = ['autoReply', 'autoReact', 'autoRead', 'autoTyping', 'autoViewStatus', 'autoReactStatus', 'welcomeEnabled', 'goodbyeEnabled', 'antilink'];
     const patch = {};
@@ -349,6 +352,17 @@ function createServer() {
       if (typeof input[key] === 'boolean') patch[key] = input[key];
     }
     if (Number.isInteger(input.maxSessions)) patch.maxSessions = Math.max(1, Math.min(input.maxSessions, 500));
+    const securityRanges = {
+      loginMaxAttempts: [1, 30], loginWindowMinutes: [1, 1440],
+      pairCreateLimit: [1, 100], pairCreateWindowMinutes: [1, 1440],
+      pairCodeLimit: [1, 30], pairCodeWindowMinutes: [1, 1440]
+    };
+    for (const [key, [min, max]] of Object.entries(securityRanges)) {
+      if (Number.isInteger(input[key])) patch[key] = Math.max(min, Math.min(input[key], max));
+    }
+    if (patch.aiModel !== undefined && !/^[A-Za-z0-9._:-]{1,80}$/.test(patch.aiModel)) {
+      return res.status(400).json({ error: 'AI model name contains unsupported characters.' });
+    }
     if (patch.prefix !== undefined && !patch.prefix) return res.status(400).json({ error: 'Prefix cannot be empty.' });
     const updated = store.updateSettings(patch);
     store.log('settings', 'Settings updated from dashboard');
@@ -393,6 +407,208 @@ function createServer() {
 
   app.get('/api/commands', requireAuth, (req, res) => {
     res.json(listCommands());
+  });
+
+  app.post('/api/commands/:name/policy', requireAuth, (req, res) => {
+    const { name } = req.params;
+    if (!registry.has(name)) return res.status(404).json({ error: 'Unknown command.' });
+    const input = req.body && typeof req.body === 'object' ? req.body : {};
+    const allowed = ['member', 'premium', 'admin'];
+    const roles = Array.isArray(input.allowedRoles) ? [...new Set(input.allowedRoles)] : null;
+    if (roles && (roles.length > allowed.length || roles.some(role => !allowed.includes(role)))) {
+      return res.status(400).json({ error: 'Roles must be selected from member, premium and admin.' });
+    }
+    if (input.cooldownSeconds !== undefined && (!Number.isInteger(input.cooldownSeconds) || input.cooldownSeconds < 0 || input.cooldownSeconds > 86400)) {
+      return res.status(400).json({ error: 'Cooldown must be between 0 and 86400 seconds.' });
+    }
+    const patch = {};
+    if (roles) patch.allowedRoles = roles;
+    if (input.cooldownSeconds !== undefined) patch.cooldownSeconds = input.cooldownSeconds;
+    const policy = store.updateCommandPolicy(name, patch);
+    store.log('security', 'Command policy updated for .' + name);
+    res.json(policy);
+  });
+
+  function validUserJid(id) {
+    return typeof id === 'string' && /^[A-Za-z0-9._:-]{3,100}@(s\.whatsapp\.net|lid)$/i.test(id);
+  }
+
+  app.get('/api/admin/users', requireAuth, (req, res) => {
+    const counts = store.getState().stats.userStats || {};
+    const ids = new Set([...Object.keys(counts), ...Object.keys(store.getState().users || {})]);
+    const users = [...ids].filter(validUserJid).map(userId => ({
+      userId, commandsUsed: counts[userId] || 0, ...store.getUserProfile(userId)
+    })).sort((a, b) => b.commandsUsed - a.commandsUsed);
+    res.json(users);
+  });
+
+  app.post('/api/admin/users/:userId', requireAuth, (req, res) => {
+    const userId = req.params.userId;
+    if (!validUserJid(userId)) return res.status(400).json({ error: 'Invalid WhatsApp user ID.' });
+    const input = req.body && typeof req.body === 'object' ? req.body : {};
+    const patch = {};
+    if (input.role !== undefined) {
+      if (!['member', 'premium', 'admin'].includes(input.role)) return res.status(400).json({ error: 'Role must be member, premium or admin.' });
+      patch.role = input.role;
+    }
+    if (input.banned !== undefined) {
+      if (typeof input.banned !== 'boolean') return res.status(400).json({ error: 'banned must be true or false.' });
+      patch.banned = input.banned;
+    }
+    if (input.premiumDays !== undefined) {
+      if (!Number.isInteger(input.premiumDays) || input.premiumDays < 0 || input.premiumDays > 3650) return res.status(400).json({ error: 'Premium days must be between 0 and 3650.' });
+      patch.premiumUntil = input.premiumDays === 0 ? 0 : Date.now() + input.premiumDays * 86400000;
+      if (input.premiumDays > 0 && patch.role !== 'admin') patch.role = 'premium';
+    }
+    if (input.note !== undefined) {
+      if (typeof input.note !== 'string') return res.status(400).json({ error: 'Note must be text.' });
+      patch.note = input.note.slice(0, 200);
+    }
+    const profile = store.updateUserProfile(userId, patch);
+    store.log('security', 'User access updated: ' + userId);
+    res.json({ userId, ...profile });
+  });
+
+  app.post('/api/admin/groups', requireAuth, (req, res) => {
+    const groupId = String(req.body?.groupId || '').trim();
+    if (!/^[A-Za-z0-9._:-]{3,100}@g\.us$/i.test(groupId)) return res.status(400).json({ error: 'Enter a valid WhatsApp group JID ending in @g.us.' });
+    if (!store.getState().groups[groupId]) {
+      store.getState().groups[groupId] = {};
+      store.save();
+      store.log('groups', 'Group added to dashboard management: ' + groupId);
+    }
+    res.json({ groupId, ...store.getState().groups[groupId] });
+  });
+
+  app.get('/api/admin/groups', requireAuth, (req, res) => {
+    const groups = store.getState().groups || {};
+    res.json(Object.entries(groups).map(([groupId, config]) => ({
+      groupId, antilink: !!config.antilink, antispam: !!config.antispam,
+      antitag: !!config.antitag, antibadword: !!config.antibadword,
+      lockMedia: !!config.lockMedia, slowmode: Number(config.slowmode) || 0,
+      rules: config.rules || '', badwords: config.badwords || [],
+      approvedLinks: config.approvedLinks || [], memberBans: Object.keys(config.banned || {}).length
+    })));
+  });
+
+  app.post('/api/admin/groups/:groupId', requireAuth, (req, res) => {
+    const groupId = req.params.groupId;
+    if (!/^[A-Za-z0-9._:-]{3,100}@g\.us$/i.test(groupId)) return res.status(400).json({ error: 'Invalid WhatsApp group ID.' });
+    const input = req.body && typeof req.body === 'object' ? req.body : {};
+    const current = store.getState().groups[groupId] || {};
+    const patch = {};
+    for (const key of ['antilink', 'antispam', 'antitag', 'antibadword', 'lockMedia']) {
+      if (input[key] !== undefined) {
+        if (typeof input[key] !== 'boolean') return res.status(400).json({ error: key + ' must be true or false.' });
+        patch[key] = input[key];
+      }
+    }
+    if (input.slowmode !== undefined) {
+      if (!Number.isInteger(input.slowmode) || input.slowmode < 0 || input.slowmode > 300) return res.status(400).json({ error: 'Slow mode must be 0–300 seconds.' });
+      patch.slowmode = input.slowmode;
+    }
+    if (input.rules !== undefined) {
+      if (typeof input.rules !== 'string') return res.status(400).json({ error: 'Rules must be text.' });
+      patch.rules = input.rules.slice(0, 2500);
+    }
+    for (const key of ['badwords', 'approvedLinks']) {
+      if (input[key] !== undefined) {
+        if (!Array.isArray(input[key]) || input[key].length > 100) return res.status(400).json({ error: key + ' must be a list of up to 100 entries.' });
+        patch[key] = [...new Set(input[key].filter(x => typeof x === 'string').map(x => x.trim().toLowerCase()).filter(Boolean))].slice(0, 100);
+        if (patch[key].some(x => x.length > 100)) return res.status(400).json({ error: key + ' entries are too long.' });
+      }
+    }
+    store.getState().groups[groupId] = { ...current, ...patch };
+    store.save();
+    store.log('groups', 'Group settings updated from dashboard: ' + groupId);
+    res.json({ groupId, ...store.getState().groups[groupId] });
+  });
+
+  app.get('/api/admin/integrations', requireAuth, (req, res) => {
+    const settings = store.getState().settings;
+    res.json({
+      ai: {
+        provider: 'openai',
+        model: settings.aiModel || process.env.OPENAI_MODEL || 'gpt-4o-mini',
+        configured: !!(store.getSecret('OPENAI_API_KEY', process.env.SESSION_SECRET) || process.env.OPENAI_API_KEY),
+        keySource: store.getSecret('OPENAI_API_KEY', process.env.SESSION_SECRET) ? 'Encrypted dashboard secret' : 'OPENAI_API_KEY environment variable'
+      },
+      integrations: [
+        { id: 'libretranslate', name: 'LibreTranslate', configured: !!process.env.LIBRETRANSLATE_URL, setting: 'LIBRETRANSLATE_URL' },
+        { id: 'news', name: 'NewsAPI', configured: !!process.env.NEWS_API_KEY, setting: 'NEWS_API_KEY' },
+        { id: 'tmdb', name: 'TMDB', configured: !!process.env.TMDB_API_KEY, setting: 'TMDB_API_KEY' },
+        { id: 'screenshot', name: 'ScreenshotOne', configured: !!process.env.SCREENSHOT_API_KEY, setting: 'SCREENSHOT_API_KEY' }
+      ]
+    });
+  });
+
+  app.post('/api/admin/integrations', requireAuth, (req, res) => {
+    const input = req.body && typeof req.body === 'object' ? req.body : {};
+    const model = typeof input.model === 'string' ? input.model.trim() : '';
+    if (model && !/^[A-Za-z0-9._:-]{1,80}$/.test(model)) return res.status(400).json({ error: 'AI model name contains unsupported characters.' });
+    if (input.apiKey !== undefined && typeof input.apiKey !== 'string') return res.status(400).json({ error: 'API key must be text.' });
+    if (input.apiKey && input.apiKey.length > 1000) return res.status(400).json({ error: 'API key is too long.' });
+    if (input.apiKey && !process.env.SESSION_SECRET) return res.status(503).json({ error: 'Set a stable SESSION_SECRET before storing encrypted integration credentials.' });
+    if (model) store.updateSettings({ aiModel: model });
+    if (input.apiKey) store.setSecret('OPENAI_API_KEY', input.apiKey, process.env.SESSION_SECRET);
+    if (input.clearApiKey === true) store.deleteSecret('OPENAI_API_KEY');
+    store.log('integrations', 'AI integration settings updated');
+    res.json({
+      ok: true,
+      model: store.getState().settings.aiModel || process.env.OPENAI_MODEL || 'gpt-4o-mini',
+      configured: !!(store.getSecret('OPENAI_API_KEY', process.env.SESSION_SECRET) || process.env.OPENAI_API_KEY),
+      keySource: store.getSecret('OPENAI_API_KEY', process.env.SESSION_SECRET) ? 'Encrypted dashboard secret' : 'OPENAI_API_KEY environment variable'
+    });
+  });
+
+  app.get('/api/admin/plugins', requireAuth, (req, res) => {
+    const commands = listCommands();
+    const categories = [...new Set(commands.map(command => command.category))].sort();
+    res.json(categories.map(category => ({
+      id: category.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      name: category + ' command module',
+      category,
+      installed: commands.some(command => command.category === category),
+      commandCount: commands.filter(command => command.category === category).length,
+      enabledCount: commands.filter(command => command.category === category && command.enabled).length
+    })));
+  });
+
+  app.get('/api/admin/security', requireAuth, (req, res) => {
+    const settings = store.getState().settings;
+    res.json({
+      maxSessions: settings.maxSessions || 50,
+      loginMaxAttempts: settings.loginMaxAttempts || 8,
+      loginWindowMinutes: settings.loginWindowMinutes || 15,
+      pairCreateLimit: settings.pairCreateLimit || 8,
+      pairCreateWindowMinutes: settings.pairCreateWindowMinutes || 60,
+      pairCodeLimit: settings.pairCodeLimit || 6,
+      pairCodeWindowMinutes: settings.pairCodeWindowMinutes || 15
+    });
+  });
+
+  app.post('/api/admin/security', requireAuth, (req, res) => {
+    const input = req.body && typeof req.body === 'object' ? req.body : {};
+    const keys = ['maxSessions', 'loginMaxAttempts', 'loginWindowMinutes', 'pairCreateLimit', 'pairCreateWindowMinutes', 'pairCodeLimit', 'pairCodeWindowMinutes'];
+    const ranges = { maxSessions: [1, 500], loginMaxAttempts: [1, 30], loginWindowMinutes: [1, 1440], pairCreateLimit: [1, 100], pairCreateWindowMinutes: [1, 1440], pairCodeLimit: [1, 30], pairCodeWindowMinutes: [1, 1440] };
+    const patch = {};
+    for (const key of keys) {
+      if (input[key] === undefined) continue;
+      if (!Number.isInteger(input[key]) || input[key] < ranges[key][0] || input[key] > ranges[key][1]) {
+        return res.status(400).json({ error: key + ' is outside the allowed range.' });
+      }
+      patch[key] = input[key];
+    }
+    const updated = store.updateSettings(patch);
+    store.log('security', 'Dashboard security and rate-limit settings updated');
+    res.json({ maxSessions: updated.maxSessions, loginMaxAttempts: updated.loginMaxAttempts, loginWindowMinutes: updated.loginWindowMinutes, pairCreateLimit: updated.pairCreateLimit, pairCreateWindowMinutes: updated.pairCreateWindowMinutes, pairCodeLimit: updated.pairCodeLimit, pairCodeWindowMinutes: updated.pairCodeWindowMinutes });
+  });
+
+  app.get('/api/admin/audit', requireAuth, (req, res) => {
+    const limit = Math.max(1, Math.min(parseInt(req.query.limit) || 200, 1000));
+    const type = String(req.query.type || '').slice(0, 40);
+    const logs = store.getState().logs.filter(item => !type || item.type === type).slice(0, limit);
+    res.json(logs);
   });
 
   // ---------- Menu picture upload ----------
