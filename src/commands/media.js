@@ -3,25 +3,37 @@ const { downloadMediaMessage } = require('@whiskeysockets/baileys');
 const { toMonospace, box } = require('../font');
 
 function getQuoted(msg) {
-  const ctx = msg.message?.extendedTextMessage?.contextInfo;
-  if (!ctx?.quotedMessage) return null;
+  const ctx = msg.message?.extendedTextMessage?.contextInfo ||
+    msg.message?.ephemeralMessage?.message?.extendedTextMessage?.contextInfo;
+  if (!ctx?.quotedMessage || !ctx.stanzaId) return null;
   return {
     key: {
       remoteJid: msg.key.remoteJid,
       id: ctx.stanzaId,
       participant: ctx.participant,
-      fromMe: false
+      fromMe: Boolean(ctx.fromMe)
     },
     message: ctx.quotedMessage
   };
 }
 
-function unwrapViewOnce(message) {
-  return (
-    message?.viewOnceMessageV2?.message ||
-    message?.viewOnceMessage?.message ||
-    message
-  );
+// Baileys can wrap quoted media in ephemeral and view-once containers.
+// Unwrap only known message containers, while keeping the original media
+// message intact for downloadMediaMessage().
+function unwrapMessage(message) {
+  let current = message;
+  for (let i = 0; i < 6 && current; i++) {
+    const next =
+      current.ephemeralMessage?.message ||
+      current.viewOnceMessageV2?.message ||
+      current.viewOnceMessageV2Extension?.message ||
+      current.viewOnceMessage?.message ||
+      current.deviceSentMessage?.message ||
+      current.documentWithCaptionMessage?.message;
+    if (!next || next === current) break;
+    current = next;
+  }
+  return current;
 }
 
 function register(register) {
@@ -63,21 +75,57 @@ function register(register) {
     handler: async (sock, msg) => {
       const jid = msg.key.remoteJid;
       const quoted = getQuoted(msg);
-      if (!quoted) return sock.sendMessage(jid, { text: box('USAGE', [toMonospace('REPLY TO A VIEW-ONCE MESSAGE WITH .vv')]) }, { quoted: msg });
-      const inner = unwrapViewOnce(quoted.message);
-      const isImage = !!inner.imageMessage;
-      const isVideo = !!inner.videoMessage;
-      if (!isImage && !isVideo) {
-        return sock.sendMessage(jid, { text: box('ERROR', [toMonospace('NOT A VIEW-ONCE PHOTO OR VIDEO')]) }, { quoted: msg });
+      if (!quoted) {
+        return sock.sendMessage(jid, {
+          text: box('USAGE', ['Reply directly to a view-once photo or video with .vv'])
+        }, { quoted: msg });
       }
-      const target = { key: quoted.key, message: inner };
-      const buffer = await downloadMediaMessage(target, 'buffer', {});
-      const originalCaption = inner.imageMessage?.caption || inner.videoMessage?.caption || '';
-      const caption = box('REVEALED', originalCaption ? [originalCaption] : [toMonospace('VIEW-ONCE REVEALED')]);
-      if (isImage) {
-        await sock.sendMessage(jid, { image: buffer, caption }, { quoted: msg });
-      } else {
-        await sock.sendMessage(jid, { video: buffer, caption }, { quoted: msg });
+
+      const inner = unwrapMessage(quoted.message);
+      const image = inner?.imageMessage;
+      const video = inner?.videoMessage;
+      if (!image && !video) {
+        return sock.sendMessage(jid, {
+          text: box('ERROR', ['The replied message is not a supported view-once photo or video.'])
+        }, { quoted: msg });
+      }
+
+      try {
+        const target = { key: quoted.key, message: inner };
+        const buffer = await downloadMediaMessage(target, 'buffer', {});
+        if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+          throw new Error('WhatsApp returned an empty media file.');
+        }
+        if (buffer.length > 25 * 1024 * 1024) {
+          throw new Error('This media is larger than the 25 MB limit.');
+        }
+
+        const originalCaption = image?.caption || video?.caption || '';
+        const caption = box('VIEW ONCE MEDIA', [
+          '✅ Media retrieved successfully.',
+          ...(originalCaption ? [originalCaption] : [])
+        ]);
+
+        if (image) {
+          await sock.sendMessage(jid, {
+            image: buffer,
+            mimetype: image.mimetype || 'image/jpeg',
+            caption
+          }, { quoted: msg });
+        } else {
+          await sock.sendMessage(jid, {
+            video: buffer,
+            mimetype: video.mimetype || 'video/mp4',
+            caption
+          }, { quoted: msg });
+        }
+      } catch (error) {
+        const reason = /decrypt|media.?key|expired|not found|download/i.test(error.message)
+          ? 'WhatsApp could not download this media. It may have expired or is no longer available.'
+          : 'Could not process this media: ' + String(error.message || 'unknown error').slice(0, 180);
+        await sock.sendMessage(jid, {
+          text: box('VV FAILED', [reason, '📌 Ask the sender to share it as a normal photo or video if needed.'])
+        }, { quoted: msg });
       }
     }
   });
