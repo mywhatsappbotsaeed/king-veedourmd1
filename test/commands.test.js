@@ -203,3 +203,22 @@ test('command responses do not append internal COMMAND, DETAILS, or CATEGORY lab
   const source = fs.readFileSync(require.resolve('../src/commands/index'), 'utf8');
   assert.doesNotMatch(source, /🧩 COMMAND:|📖 DETAILS:|🗂️ CATEGORY:/);
 });
+
+test('bug protection command is owner-controlled and registered', async () => {
+  const store = require('../src/store');
+  const { registry } = require('../src/commands');
+  const id = 'bugprotect01';
+  store.addSession(id, { id });
+  store.updateSessionSettings(id, { ownerNumber: '2348012345678' });
+  const sent = [];
+  const sock = { sessionId: id, user: { id: '2348099999999:1@s.whatsapp.net' }, sendMessage: async (_jid, payload) => sent.push(payload) };
+  const msg = { key: { remoteJid: '2348012345678@s.whatsapp.net', participant: '2348012345678@s.whatsapp.net', fromMe: false } };
+  try {
+    assert.ok(registry.has('bugprotection'));
+    await registry.get('bugprotection').handler(sock, msg, ['on']);
+    assert.equal(store.getSessionSettings(id).bugProtection, true);
+    await registry.get('bugprotection').handler(sock, msg, ['off']);
+    assert.equal(store.getSessionSettings(id).bugProtection, false);
+    assert.equal(sent.length, 2);
+  } finally { store.removeSession(id); }
+});
