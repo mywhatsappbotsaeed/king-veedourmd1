@@ -3,6 +3,7 @@ const general = require('./general');
 const group = require('./group');
 const media = require('./media');
 const downloader = require('./downloader');
+const extended = require('./extended');
 const { checkAntilink } = require('./group');
 const { toMonospace, box } = require('../font');
 
@@ -13,7 +14,7 @@ function register(name, meta) {
   registry.set(name, meta);
 }
 
-[general, group, media, downloader].forEach((mod) => mod.register(register));
+[general, group, media, downloader, extended].forEach((mod) => mod.register(register));
 
 function listCommands() {
   return Array.from(registry.entries()).map(([name, meta]) => ({
