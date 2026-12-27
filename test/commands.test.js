@@ -104,6 +104,7 @@ test('all 24 original King Veedour commands remain registered', () => {
 test('user bans, command roles and cooldown policies are enforced', async () => {
   const store = require('../src/store');
   const { handleMessage } = require('../src/commands');
+  const { isOwner } = require('../src/commands/general');
   const sessionId = 'policytest1';
   const userId = '2348012345678@s.whatsapp.net';
   store.addSession(sessionId, { id: sessionId });
@@ -117,6 +118,8 @@ test('user bans, command roles and cooldown policies are enforced', async () => 
     sendPresenceUpdate: async () => {}
   };
   const msg = { key: { remoteJid: userId, participant: userId, fromMe: false }, message: { conversation: '.ping' } };
+  assert.equal(store.getSessionSettings(sessionId).mode, 'public');
+  assert.equal(isOwner(msg, sock), false);
   try {
     store.updateUserProfile(userId, { banned: true });
     await handleMessage(sock, msg, sessionId);
@@ -125,7 +128,7 @@ test('user bans, command roles and cooldown policies are enforced', async () => 
     store.updateUserProfile(userId, { banned: false, role: 'member' });
     store.updateCommandPolicy('ping', { allowedRoles: ['premium'], cooldownSeconds: 0 });
     await handleMessage(sock, msg, sessionId);
-    assert.ok(sent.some(x => String(x.text || '').includes('member') && String(x.text || '').includes('.ping')));
+    assert.ok(sent.some(x => String(x.text || '').includes('member') && String(x.text || '').includes('.ping')), JSON.stringify(sent));
 
     sent.length = 0;
     store.updateUserProfile(userId, { role: 'premium' });
