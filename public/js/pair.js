@@ -40,7 +40,7 @@ document.getElementById('generateBtn').addEventListener('click', async () => {
   }
   try {
     // 1. Create a brand new session (a fresh WhatsApp connection just for this number)
-    const sessionRes = await fetch('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const sessionRes = await fetch('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ number }) });
     const sessionData = await sessionRes.json();
     if (!sessionRes.ok) {
       errorText.textContent = sessionData.error || 'Could not start a new session.';
