@@ -170,3 +170,88 @@ test('public pairing session is bound to its submitted number and can be safely 
     await instance.close();
   }
 });
+
+
+test('advanced admin APIs manage users, groups, command policies, integrations and security', async () => {
+  const instance = await listen(createServer());
+  let cookie;
+  const userId = '2348012345678@s.whatsapp.net';
+  const groupId = '12345-67890@g.us';
+  try {
+    const login = await fetch(instance.baseUrl + '/api/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username: process.env.ADMIN_USERNAME, password: process.env.ADMIN_PASSWORD })
+    });
+    assert.equal(login.status, 200);
+    cookie = login.headers.get('set-cookie')?.split(';')[0];
+
+    store.incCommandCount('ping', userId);
+    const userUpdate = await fetch(instance.baseUrl + '/api/admin/users/' + encodeURIComponent(userId), {
+      method: 'POST', headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ role: 'premium', premiumDays: 30, banned: true, note: 'Test profile' })
+    });
+    assert.equal(userUpdate.status, 200);
+    const profile = await userUpdate.json();
+    assert.equal(profile.role, 'premium');
+    assert.equal(profile.banned, true);
+    assert.ok(profile.premiumUntil > Date.now());
+
+    const users = await fetch(instance.baseUrl + '/api/admin/users', { headers: { cookie } });
+    assert.equal(users.status, 200);
+    assert.ok((await users.json()).some(user => user.userId === userId));
+
+    const addGroup = await fetch(instance.baseUrl + '/api/admin/groups', {
+      method: 'POST', headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ groupId })
+    });
+    assert.equal(addGroup.status, 200);
+    const groupUpdate = await fetch(instance.baseUrl + '/api/admin/groups/' + encodeURIComponent(groupId), {
+      method: 'POST', headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ antilink: true, antispam: true, slowmode: 15, rules: 'Be respectful', badwords: ['spam phrase'], approvedLinks: ['example.com'] })
+    });
+    assert.equal(groupUpdate.status, 200);
+    const group = await groupUpdate.json();
+    assert.equal(group.antilink, true);
+    assert.equal(group.slowmode, 15);
+    assert.deepEqual(group.badwords, ['spam phrase']);
+
+    const policy = await fetch(instance.baseUrl + '/api/commands/ping/policy', {
+      method: 'POST', headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ allowedRoles: ['premium', 'admin'], cooldownSeconds: 12 })
+    });
+    assert.equal(policy.status, 200);
+    const policyData = await policy.json();
+    assert.deepEqual(policyData.allowedRoles, ['premium', 'admin']);
+    assert.equal(policyData.cooldownSeconds, 12);
+
+    const security = await fetch(instance.baseUrl + '/api/admin/security', {
+      method: 'POST', headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ maxSessions: 120, loginMaxAttempts: 5, loginWindowMinutes: 20, pairCreateLimit: 10, pairCreateWindowMinutes: 90, pairCodeLimit: 4, pairCodeWindowMinutes: 10 })
+    });
+    assert.equal(security.status, 200);
+    const securityData = await security.json();
+    assert.equal(securityData.maxSessions, 120);
+    assert.equal(securityData.loginMaxAttempts, 5);
+
+    const integrations = await fetch(instance.baseUrl + '/api/admin/integrations', { headers: { cookie } });
+    assert.equal(integrations.status, 200);
+    assert.equal((await integrations.json()).ai.provider, 'openai');
+
+    const plugins = await fetch(instance.baseUrl + '/api/admin/plugins', { headers: { cookie } });
+    assert.equal(plugins.status, 200);
+    assert.ok((await plugins.json()).length > 0);
+
+    const audit = await fetch(instance.baseUrl + '/api/admin/audit?limit=20', { headers: { cookie } });
+    assert.equal(audit.status, 200);
+    assert.ok((await audit.json()).some(item => item.type === 'security'));
+
+    store.removeSession(''); // no-op, keep the store API exercised without retaining test profiles
+    delete store.getState().users[userId];
+    delete store.getState().commandPolicies.ping;
+    delete store.getState().groups[groupId];
+    store.save();
+  } finally {
+    await instance.close();
+  }
+});
