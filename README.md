@@ -22,12 +22,12 @@ groups and accounts — I won't build that part. What's here is a solid, honest 
 - **Media:** `.sticker` `.toimg` `.vv` (reveal a replied view-once photo/video)
 - **Downloader:** `.play <song name>` (searches YouTube, sends the audio)
 
-### Multi-pairing
+### Multi-pairing — pairing code only
 This isn't locked to one WhatsApp number. The pairing page (`/pair.html`) can be used
-by anyone, as many times as needed — each time, it opens a brand new, independent
+by anyone, as many times as allowed by the owner — each time, it opens a brand new, independent
 WhatsApp connection ("session"). So you (and anyone you share the pairing link with)
 can each link your own number, and all of them run the exact same bot and command set
-side by side. The owner dashboard's "WhatsApp Connections" page lists every paired
+side by side. Pairing is by WhatsApp phone-number pairing code only; the web UI does not offer a QR-code flow. The owner dashboard's "WhatsApp Connections" page lists every paired
 number with its live status, and lets you log out or fully remove any of them.
 
 ### Dashboard
@@ -36,7 +36,7 @@ number with its live status, and lets you log out or fully remove any of them.
 - WhatsApp pairing page (public — phone-number pairing code, no QR, supports multiple numbers)
 - WhatsApp Connections page (owner-only): every paired number, its status, log out / remove
 - Command manager (enable/disable each command, shared across every paired number)
-- Settings (bot name, owner, prefix — default `.` — auto-feature toggles, welcome/goodbye text, menu picture upload)
+- Settings (bot name, owner, owner number, prefix, auto-feature toggles and message text, menu picture upload, and configurable session capacity from 1–500)
 - Logs (connections, pairing, commands run, errors)
 - Backup/restore (downloads/restores your settings as JSON — WhatsApp sessions are
   never included in this file, on purpose — re-pair each number separately after a restore)
