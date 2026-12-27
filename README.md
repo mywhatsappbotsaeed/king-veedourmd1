@@ -17,10 +17,13 @@ groups and accounts — I won't build that part. What's here is a solid, honest 
 
 ### Included commands
 - **General:** `.ping` `.alive` `.runtime` `.owner` `.prefix` `.setprefix` `.menu` `.help`
-- **Automation (owner-only toggles):** `.autoreply` `.autoreact` `.autoread` `.autotyping`
+- **Automation (per-session WhatsApp controls):** `.autoreply on|off` `.autoreact on|off` `.autoread on|off` `.autotyping on|off` `.welcome on|off` `.goodbye on|off` `.antilink on|off`
 - **Group:** `.groupinfo` `.admins` `.tagall` `.promote` `.demote` `.welcome` `.goodbye` `.antilink`
 - **Media:** `.sticker` `.toimg` `.vv` (reveal a replied view-once photo/video)
 - **Downloader:** `.play <song name>` (searches YouTube, sends the audio)
+
+### Private automation settings per WhatsApp session
+Every paired number has its own saved automation preferences. Commands such as `.autoreply on`, `.autoreact off`, `.autoread on`, `.autotyping on`, `.welcome on`, `.goodbye off`, and `.antilink on` change only the WhatsApp session that received the command. A different paired number keeps its own settings unchanged. Settings are persisted separately per session across restarts. The paired account can manage its own settings from WhatsApp; no global automation switch is used.
 
 ### Multi-pairing — pairing code only
 This isn't locked to one WhatsApp number. The pairing page (`/pair.html`) can be used
@@ -35,8 +38,8 @@ number with its live status, and lets you log out or fully remove any of them.
 - Live overview: how many numbers are connected, uptime, command counts, memory/CPU — all real
 - WhatsApp pairing page (public — phone-number pairing code, no QR, supports multiple numbers)
 - WhatsApp Connections page (owner-only): every paired number, its status, log out / remove
-- Command manager (enable/disable each command, shared across every paired number)
-- Settings (bot name, owner, owner number, prefix, auto-feature toggles and message text, menu picture upload, and configurable session capacity from 1–500)
+- Command manager (command availability is shared; automation preferences are private to each WhatsApp session)
+- Settings (bot identity, menu picture upload, and configurable session capacity from 1–500). Automation toggles are controlled inside each WhatsApp session.
 - Logs (connections, pairing, commands run, errors)
 - Backup/restore (downloads/restores your settings as JSON — WhatsApp sessions are
   never included in this file, on purpose — re-pair each number separately after a restore)
