@@ -27,6 +27,11 @@ async function pollStatus() {
       clearInterval(pollTimer);
       document.getElementById('statusBox').insertAdjacentHTML('afterend',
         '<p style="text-align:center;color:#2ecc71;">✅ WhatsApp connected! You can start sending commands.</p>');
+    } else if (data.state === 'ERROR' || data.state === 'LOGGED_OUT') {
+      clearInterval(pollTimer);
+      errorText.textContent = data.lastError || 'WhatsApp could not complete pairing. Start a new pairing attempt.';
+      codeStep.style.display = 'none';
+      formStep.style.display = 'block';
     }
   } catch (_) {}
 }
@@ -71,10 +76,14 @@ document.getElementById('generateBtn').addEventListener('click', async () => {
   }
 });
 
-document.getElementById('backBtn').addEventListener('click', () => {
+document.getElementById('backBtn').addEventListener('click', async () => {
   clearInterval(pollTimer);
+  const abandonedId = currentSessionId;
   currentSessionId = null;
   setStatus('DISCONNECTED');
   codeStep.style.display = 'none';
   formStep.style.display = 'block';
+  if (abandonedId) {
+    await fetch('/api/sessions/' + encodeURIComponent(abandonedId) + '/pending', { method: 'DELETE' }).catch(() => {});
+  }
 });
