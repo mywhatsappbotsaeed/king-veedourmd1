@@ -1,6 +1,5 @@
 const { randomUUID } = require('crypto');
 const store = require('./store');
-const wa = require('./whatsapp');
 
 const MAX_DELAY_MS = 24 * 60 * 60 * 1000;
 const MAX_PENDING_PER_SESSION = 100;
@@ -33,14 +32,18 @@ function scheduleMessage({ sessionId, chatJid, text, runAt }) {
   });
 }
 
-async function processDueJobs(getSocket = wa.getSocket, now = Date.now()) {
+async function processDueJobs(getSocket, now = Date.now()) {
+  // Resolve WhatsApp lazily to avoid a startup cycle: whatsapp loads command
+  // modules, and command handlers may load this scheduler before whatsapp has
+  // finished exporting getSocket.
+  const getSocketForSession = getSocket || require('./whatsapp').getSocket;
   const jobs = [...(store.getState().scheduledJobs || [])]
     .filter(job => job.runAt <= now && (job.nextAttemptAt || job.runAt) <= now && (job.lockedUntil || 0) <= now)
     .slice(0, 20);
 
   for (const job of jobs) {
     if (inFlight.has(job.id)) continue;
-    const sock = getSocket(job.sessionId);
+    const sock = getSocketForSession(job.sessionId);
     if (!sock || !sock.user) continue;
 
     inFlight.add(job.id);
