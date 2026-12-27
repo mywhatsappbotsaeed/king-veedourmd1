@@ -8,7 +8,7 @@ function isOwner(msg, sock) {
   if (!sender) return false;
   const sessionNumber = String(sock?.user?.id || '').split(':')[0].replace(/[^0-9]/g, '');
   const configured = String(store.getSessionSettings(sock?.sessionId).ownerNumber || store.getState().settings.ownerNumber || '').replace(/[^0-9]/g, '');
-  return [sessionNumber, configured].filter(n => n.length >= 8).some(n => sender === n || sender.endsWith(n));
+  return [sessionNumber, configured].filter(n => n.length >= 8).some(n => sender === n);
 }
 
 function fmtDuration(ms) {
