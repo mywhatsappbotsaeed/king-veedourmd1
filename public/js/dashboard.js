@@ -27,6 +27,7 @@ function initDashboard() {
   window.dashboardInitialised = true;
   setupNav(); loadOverview(); loadWhatsapp(); loadCommands();
   if (typeof window.loadSettings === 'function') window.loadSettings();
+  if (typeof window.loadAdminControls === 'function') window.loadAdminControls();
   loadLogs();
   setInterval(loadOverview,5000); setInterval(loadWhatsapp,5000);
 }

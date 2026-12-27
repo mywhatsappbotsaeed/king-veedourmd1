@@ -99,3 +99,85 @@ test('all 24 original King Veedour commands remain registered', () => {
     assert.equal(typeof commands.registry.get(name).handler, 'function', 'original command has no handler: .' + name);
   }
 });
+
+
+test('user bans, command roles and cooldown policies are enforced', async () => {
+  const store = require('../src/store');
+  const { handleMessage } = require('../src/commands');
+  const { isOwner } = require('../src/commands/general');
+  const sessionId = 'policytest1';
+  const userId = '2348012345678@s.whatsapp.net';
+  store.addSession(sessionId, { id: sessionId });
+  store.updateSessionSettings(sessionId, { mode: 'public', ownerNumber: '2348099999999' });
+  const sent = [];
+  const sock = {
+    sessionId,
+    user: { id: '2348099999999:1@s.whatsapp.net' },
+    sendMessage: async (_jid, payload) => { sent.push(payload); return { key: { id: 'sent' } }; },
+    readMessages: async () => {},
+    sendPresenceUpdate: async () => {}
+  };
+  const msg = { key: { remoteJid: userId, participant: userId, fromMe: false }, message: { conversation: '.ping' } };
+  assert.equal(store.getSessionSettings(sessionId).mode, 'public');
+  assert.equal(isOwner(msg, sock), false);
+  try {
+    store.updateUserProfile(userId, { banned: true });
+    await handleMessage(sock, msg, sessionId);
+    assert.equal(sent.length, 0, 'banned users must not trigger commands or auto-features');
+
+    store.updateUserProfile(userId, { banned: false, role: 'member' });
+    store.updateCommandPolicy('ping', { allowedRoles: ['premium'], cooldownSeconds: 0 });
+    await handleMessage(sock, msg, sessionId);
+    assert.ok(sent.some(x => String(x.text || '').includes('member') && String(x.text || '').includes('.ping')), JSON.stringify(sent));
+
+    sent.length = 0;
+    store.updateUserProfile(userId, { role: 'premium' });
+    store.updateCommandPolicy('ping', { allowedRoles: ['premium'], cooldownSeconds: 30 });
+    await handleMessage(sock, msg, sessionId);
+    assert.equal(sent.length, 2, 'allowed ping command should send the initial and edited response');
+
+    sent.length = 0;
+    await handleMessage(sock, msg, sessionId);
+    assert.ok(sent.some(x => String(x.text || '').includes('Wait') && String(x.text || '').includes('.ping')));
+
+    sent.length = 0;
+    store.updateCommandPolicy('ping', { allowedRoles: ['premium'], cooldownSeconds: 0 });
+    store.updateUserProfile(userId, { role: 'premium', dailyLimit: 1, dailyUsageDate: new Date().toISOString().slice(0, 10), dailyUsage: 1 });
+    await handleMessage(sock, msg, sessionId);
+    assert.ok(sent.some(x => String(x.text || '').toLowerCase().includes('daily limit')));
+  } finally {
+    store.removeSession(sessionId);
+    delete store.getState().users[userId];
+    delete store.getState().commandPolicies.ping;
+    store.save();
+  }
+});
+
+
+test('group-specific welcome and goodbye templates override session defaults', async () => {
+  const store = require('../src/store');
+  const { handleGroupParticipantsUpdate } = require('../src/commands/group');
+  const sessionId = 'groupmsg001';
+  const groupId = '12345-67890@g.us';
+  const member = '2348012345678@s.whatsapp.net';
+  store.addSession(sessionId, { id: sessionId });
+  store.updateSessionSettings(sessionId, { welcomeEnabled: false, goodbyeEnabled: false });
+  store.getState().groups[groupId] = {
+    welcomeEnabled: true, goodbyeEnabled: true,
+    welcomeText: 'Welcome {user} to this group!',
+    goodbyeText: 'Goodbye {user}!'
+  };
+  const sent = [];
+  const sock = { sessionId, sendMessage: async (jid, payload) => { sent.push({ jid, ...payload }); } };
+  try {
+    await handleGroupParticipantsUpdate(sock, { id: groupId, participants: [member], action: 'add' }, sessionId);
+    await handleGroupParticipantsUpdate(sock, { id: groupId, participants: [member], action: 'remove' }, sessionId);
+    assert.equal(sent.length, 2);
+    assert.ok(sent[0].text.includes('Welcome @2348012345678'));
+    assert.ok(sent[1].text.includes('Goodbye @2348012345678'));
+  } finally {
+    store.removeSession(sessionId);
+    delete store.getState().groups[groupId];
+    store.save();
+  }
+});

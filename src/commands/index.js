@@ -13,6 +13,7 @@ const { isOwner } = require('./general');
 
 // name -> { category, description, handler(sock, msg, args, text) }
 const registry = new Map();
+const commandCooldowns = new Map();
 
 function register(name, meta) {
   registry.set(name, meta);
@@ -25,7 +26,8 @@ function listCommands() {
     name,
     category: meta.category,
     description: meta.description,
-    enabled: store.isCommandEnabled(name)
+    enabled: store.isCommandEnabled(name),
+    policy: store.getCommandPolicy(name)
   }));
 }
 
@@ -66,6 +68,14 @@ async function applyAutoFeatures(sock, msg, sessionId) {
 
 async function handleMessage(sock, msg, sessionId) {
   if (!msg.message) return;
+  if (msg.key.remoteJid?.endsWith('@g.us') && !store.getState().groups[msg.key.remoteJid]) {
+    store.getState().groups[msg.key.remoteJid] = {};
+    store.save();
+  }
+
+  const senderId = msg.key.participant || msg.key.remoteJid;
+  const senderProfile = store.getUserProfile(senderId);
+  if (senderProfile.banned && !isOwner(msg, sock)) return;
 
   await applyAutoFeatures(sock, msg, sessionId).catch(() => {});
   if (msg.key.remoteJid === 'status@broadcast') return;
@@ -106,9 +116,43 @@ async function handleMessage(sock, msg, sessionId) {
     return;
   }
 
+  const owner = isOwner(msg, sock);
+  const profile = store.getUserProfile(senderId);
+  const role = profile.role === 'admin' ? 'admin' : (profile.role === 'premium' && (!profile.premiumUntil || Number(profile.premiumUntil) > Date.now()) ? 'premium' : 'member');
+  const today = new Date().toISOString().slice(0, 10);
+  if (!owner && Number(profile.dailyLimit) > 0) {
+    if (profile.dailyUsageDate !== today) {
+      profile.dailyUsageDate = today;
+      profile.dailyUsage = 0;
+      store.updateUserProfile(senderId, { dailyUsageDate: today, dailyUsage: 0 });
+    }
+    if (Number(profile.dailyUsage) >= Number(profile.dailyLimit)) {
+      await sock.sendMessage(msg.key.remoteJid, { text: box('DAILY LIMIT', [`You have reached your daily limit of ${profile.dailyLimit} commands.`]) }, { quoted: msg });
+      return;
+    }
+  }
+  const policy = store.getCommandPolicy(cmdName);
+  if (!owner && !policy.allowedRoles.includes(role)) {
+    await sock.sendMessage(msg.key.remoteJid, { text: box('ACCESS DENIED', [`Your account role (${role}) cannot use .${cmdName}.`]) }, { quoted: msg });
+    return;
+  }
+
+  const cooldownMs = Math.max(0, Math.min(Number(policy.cooldownSeconds) || 0, 86400)) * 1000;
+  const cooldownKey = senderId + ':' + cmdName;
+  const nextAllowedAt = commandCooldowns.get(cooldownKey) || 0;
+  if (!owner && cooldownMs > 0 && Date.now() < nextAllowedAt) {
+    const remaining = Math.ceil((nextAllowedAt - Date.now()) / 1000);
+    await sock.sendMessage(msg.key.remoteJid, { text: box('COOLDOWN', [`Wait ${remaining} second(s) before using .${cmdName} again.`]) }, { quoted: msg });
+    return;
+  }
+
   try {
     await meta.handler(sock, msg, args, argText);
-    store.incCommandCount(cmdName, msg.key.participant || msg.key.remoteJid);
+    if (!owner && cooldownMs > 0) commandCooldowns.set(cooldownKey, Date.now() + cooldownMs);
+    if (!owner && Number(profile.dailyLimit) > 0) {
+      store.updateUserProfile(senderId, { dailyUsageDate: today, dailyUsage: Number(profile.dailyUsage || 0) + 1 });
+    }
+    store.incCommandCount(cmdName, senderId);
     store.log('command', `${cmdName} executed in ${msg.key.remoteJid}`);
   } catch (err) {
     store.log('command', `${cmdName} failed: ${err.message}`);

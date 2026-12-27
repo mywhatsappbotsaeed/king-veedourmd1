@@ -35,16 +35,21 @@ async function checkAntilink(sock, msg, text) {
 async function handleGroupParticipantsUpdate(sock, update, sessionId) {
   const { id: jid, participants, action } = update;
   const settings = store.getSessionSettings(sessionId || sock.sessionId);
+  const groupSettings = store.getState().groups[jid] || {};
+  const welcomeEnabled = typeof groupSettings.welcomeEnabled === 'boolean' ? groupSettings.welcomeEnabled : settings.welcomeEnabled;
+  const goodbyeEnabled = typeof groupSettings.goodbyeEnabled === 'boolean' ? groupSettings.goodbyeEnabled : settings.goodbyeEnabled;
+  const welcomeText = groupSettings.welcomeText || settings.welcomeText;
+  const goodbyeText = groupSettings.goodbyeText || settings.goodbyeText;
 
-  if (action === 'add' && settings.welcomeEnabled) {
+  if (action === 'add' && welcomeEnabled) {
     for (const p of participants) {
-      const text = settings.welcomeText.replace('{user}', `@${p.split('@')[0]}`);
+      const text = welcomeText.replace('{user}', `@${p.split('@')[0]}`);
       await sock.sendMessage(jid, { text, mentions: [p] }).catch(() => {});
     }
   }
-  if (action === 'remove' && settings.goodbyeEnabled) {
+  if (action === 'remove' && goodbyeEnabled) {
     for (const p of participants) {
-      const text = settings.goodbyeText.replace('{user}', `@${p.split('@')[0]}`);
+      const text = goodbyeText.replace('{user}', `@${p.split('@')[0]}`);
       await sock.sendMessage(jid, { text, mentions: [p] }).catch(() => {});
     }
   }
