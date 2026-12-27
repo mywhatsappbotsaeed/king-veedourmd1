@@ -7,7 +7,7 @@ function defaultSettings() {
   return {
     botName: process.env.BOT_NAME || 'King Veedour MD', ownerName: process.env.OWNER_NAME || 'King Veedour',
     ownerNumber: process.env.OWNER_NUMBER || '', prefix: process.env.PREFIX || '.',
-    version: '5.0.0', language: 'en', autoReply: false,
+    version: '5.0.0', language: 'en', mode: 'private', maintenance: false, autoReply: false,
     autoReplyText: 'Thanks for your message, I will get back to you soon.', autoReact: false,
     autoReactEmoji: '⚡', autoRead: false, autoTyping: false, autoViewStatus: false, autoReactStatus: false, welcomeEnabled: false,
     welcomeText: 'Welcome to the group, {user}! 🎉', goodbyeEnabled: false,
@@ -43,7 +43,7 @@ function load() {
 }
 function save() { try { fs.mkdirSync(path.dirname(DB_FILE), { recursive: true }); fs.writeFileSync(DB_FILE, JSON.stringify(state, null, 2)); } catch (err) { console.error('Failed to save store:', err.message); } }
 function getState() { return state; }
-function updateSettings(patch) { state.settings = { ...state.settings, ...patch }; for (const id of Object.keys(state.sessions || {})) { state.sessionSettings[id] = { ...(state.sessionSettings[id] || defaultSettings()) }; for (const key of ['botName', 'ownerName', 'ownerNumber']) if (Object.prototype.hasOwnProperty.call(patch, key)) state.sessionSettings[id][key] = patch[key]; } save(); return state.settings; }
+function updateSettings(patch) { state.settings = { ...state.settings, ...patch }; for (const id of Object.keys(state.sessions || {})) { state.sessionSettings[id] = { ...(state.sessionSettings[id] || defaultSettings()) }; for (const key of ['botName', 'ownerName', 'ownerNumber', 'prefix']) if (Object.prototype.hasOwnProperty.call(patch, key)) state.sessionSettings[id][key] = patch[key]; } save(); return state.settings; }
 function sessionDefaults() { return { ...defaultSettings(), botName: state.settings.botName, ownerName: state.settings.ownerName, ownerNumber: state.settings.ownerNumber }; }
 function getSessionSettings(id) {
   if (!state.sessionSettings[id]) { state.sessionSettings[id] = sessionDefaults(); save(); }
