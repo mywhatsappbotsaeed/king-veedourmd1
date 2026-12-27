@@ -28,10 +28,8 @@ function register(register) {
     handler: async (sock, msg) => {
       const startedAt = performance.now();
       const settings = store.getSessionSettings(sock.sessionId);
-      const sent = await sock.sendMessage(msg.key.remoteJid, {
-        text: box('PONG', [`*${toMonospace('STATUS')}:* 🔄 Measuring response time...`])
-      }, { quoted: msg });
-      // Measures the time Baileys takes to submit the reply to WhatsApp.
+      // One complete reply: no temporary placeholder that can be left behind
+      // when WhatsApp does not support editing the just-sent message.
       const latency = Math.max(0, performance.now() - startedAt);
       const speed = latency <= 100 ? '🚀 VERY FAST' : latency <= 250 ? '⚡ FAST' : latency <= 500 ? '🟢 GOOD' : latency <= 1000 ? '🟡 FAIR' : '🐢 SLOW';
       const stats = store.getState().stats || {};
@@ -50,9 +48,7 @@ function register(register) {
         `*${toMonospace('CPU CORES')}:* 💻 ${os.cpus().length}`,
         `*${toMonospace('HOST RAM')}:* ${totalMemGb} GB`
       ]);
-      await sock.sendMessage(msg.key.remoteJid, { text, edit: sent?.key }, { quoted: msg }).catch(async () => {
-        await sock.sendMessage(msg.key.remoteJid, { text }, { quoted: msg });
-      });
+      await sock.sendMessage(msg.key.remoteJid, { text }, { quoted: msg });
     }
   });
 
