@@ -174,7 +174,13 @@ function createServer() {
   });
 
   app.get('/api/settings', requireAuth, (req, res) => {
-    res.json(store.getState().settings);
+    const settings = { ...store.getState().settings };
+    delete settings.botPicturePath;
+    if (!settings.botPictureUrl && store.getState().settings.botPicturePath && fs.existsSync(store.getState().settings.botPicturePath)) {
+      const ext = path.extname(store.getState().settings.botPicturePath).slice(1);
+      settings.botPictureUrl = `/uploads/menu-picture.${ext}`;
+    }
+    res.json(settings);
   });
 
   app.post('/api/settings', requireAuth, (req, res) => {
