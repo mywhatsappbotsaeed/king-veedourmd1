@@ -71,3 +71,18 @@ test('per-group anti-link allows approved domains and deletes other links', asyn
   assert.equal(deleted.length, 1);
   delete store.getState().groups[jid];
 });
+
+test('owner authorization requires exact configured or paired number matches', () => {
+  const store = require('../src/store');
+  const { isOwner } = require('../src/commands/general');
+  const id = 'exactownercheck';
+  store.addSession(id, { id });
+  store.updateSessionSettings(id, { ownerNumber: '2348012345678' });
+  const sock = { sessionId: id, user: { id: '2348099999999:4@s.whatsapp.net' } };
+  const message = number => ({ key: { remoteJid: number + '@s.whatsapp.net', participant: number + '@s.whatsapp.net', fromMe: false } });
+  assert.equal(isOwner(message('2348012345678'), sock), true);
+  assert.equal(isOwner(message('9992348012345678'), sock), false);
+  assert.equal(isOwner(message('2348099999999'), sock), true);
+  assert.equal(isOwner(message('9992348099999'), sock), false);
+  store.removeSession(id);
+});
