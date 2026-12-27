@@ -186,6 +186,11 @@ function listSessionsWithStatus() {
   return store.listSessions().map((s) => ({ ...s, ...getStatus(s.id) }));
 }
 
+function getSocket(sessionId) {
+  const rt = runtime.get(sessionId);
+  return rt?.state === 'CONNECTED' ? rt.sock : null;
+}
+
 async function logoutSession(sessionId) {
   const rt = getRuntime(sessionId);
   rt.stopping = true;
@@ -204,6 +209,7 @@ async function logoutSession(sessionId) {
   rt.sock = null;
   rt.authState = null;
   rt.pendingPairingNumber = null;
+  store.removeScheduledJobsForSession(sessionId);
   store.log('whatsapp', `Session ${sessionId} logged out and cleared.`);
 }
 
@@ -242,6 +248,7 @@ module.exports = {
   requestPairingCode,
   getStatus,
   listSessionsWithStatus,
+  getSocket,
   logoutSession,
   removeSession,
   restoreExistingSessions
