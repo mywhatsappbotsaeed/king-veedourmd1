@@ -31,6 +31,12 @@
       <a href="#" data-section="commands"><span>⚡</span> Commands</a>
       <a href="#" data-section="autofeatures"><span>🤖</span> Auto Features</a>
       <a href="#" data-section="settings"><span>🎛️</span> All Settings</a>
+      <a href="#" data-section="users"><span>👥</span> Users & Access</a>
+      <a href="#" data-section="groups"><span>🛡️</span> Group Manager</a>
+      <a href="#" data-section="policies"><span>🔐</span> Command Permissions</a>
+      <a href="#" data-section="integrations"><span>🧠</span> AI & Integrations</a>
+      <a href="#" data-section="security"><span>🧰</span> Security & Audit</a>
+      <a href="#" data-section="plugins"><span>🧩</span> Modules & Plugins</a>
       <a href="#" data-section="logs"><span>📜</span> Activity Logs</a>
       <a href="#" data-section="backup"><span>💾</span> Backup / Restore</a>
       <a href="#" id="logoutLink" class="logout-link"><span>🚪</span> Log out</a>
@@ -76,6 +82,65 @@
       <button id="saveSettingsBtn" style="display:none;">Save settings</button><p class="success-text" id="settingsMsg"></p>
     </section>
 
+    <section id="sec-users" class="section">
+      <div class="section-heading"><div><p class="eyebrow">MEMBERSHIP & ACCESS</p><h2>Users & Access</h2></div></div>
+      <p class="section-lead">Review users who have interacted with the bot. Assign member, premium or admin roles, set premium duration, and block abusive accounts.</p>
+      <div class="command-toolbar"><input id="adminUserSearch" placeholder="Search WhatsApp user ID…" /><button id="refreshAdminUsers" class="secondary" style="width:auto;">↻ Refresh</button></div>
+      <div class="table-wrap"><table><thead><tr><th>User</th><th>Commands used</th><th>Role</th><th>Premium days</th><th>Banned</th><th>Save</th></tr></thead><tbody id="adminUsersBody"></tbody></table></div>
+    </section>
+
+    <section id="sec-groups" class="section">
+      <div class="section-heading"><div><p class="eyebrow">GROUP ADMINISTRATION</p><h2>Group Manager</h2></div></div>
+      <p class="section-lead">Edit saved group rules, filters, approved links, blocked phrases and moderation settings. A group appears after the bot has stored settings for it.</p>
+      <div class="settings-fields"><label class="wide">Choose group<select id="adminGroupSelect"><option value="">No configured groups</option></select></label></div>
+      <div id="adminGroupEditor" class="settings-subgroup"><p class="muted-cell">Select a configured group to edit its controls.</p></div>
+      <div class="settings-actions"><button id="saveAdminGroup">💾 Save group settings</button><span id="adminGroupMsg" class="success-text" role="status"></span></div>
+    </section>
+
+    <section id="sec-policies" class="section">
+      <div class="section-heading"><div><p class="eyebrow">COMMAND ACCESS CONTROL</p><h2>Command Permissions & Cooldowns</h2></div></div>
+      <p class="section-lead">Choose a command, select which account roles may use it, and set a per-user cooldown. The bot owner always retains access.</p>
+      <div class="settings-fields"><label class="wide">Command<select id="policyCommandSelect"></select></label></div>
+      <div class="settings-subgroup">
+        <h4>Allowed roles</h4>
+        <div class="settings-fields">
+          <label><input type="checkbox" id="policyMember" /> Member</label>
+          <label><input type="checkbox" id="policyPremium" /> Premium</label>
+          <label><input type="checkbox" id="policyAdmin" /> Admin</label>
+          <label>Cooldown seconds<input type="number" id="policyCooldown" min="0" max="86400" value="0" /></label>
+        </div>
+      </div>
+      <div class="settings-actions"><button id="saveCommandPolicy">💾 Save command policy</button><span id="policyMsg" class="success-text" role="status"></span></div>
+    </section>
+
+    <section id="sec-integrations" class="section">
+      <div class="section-heading"><div><p class="eyebrow">AI PROVIDERS & SERVICES</p><h2>AI & Integrations</h2></div></div>
+      <p class="section-lead">Configure the OpenAI model used by AI commands and check which optional service credentials are available. Secret keys remain in server environment variables and are never displayed.</p>
+      <div id="aiStatusCards" class="grid"></div>
+      <div class="settings-subgroup">
+        <h4>OpenAI model</h4>
+        <div class="settings-fields"><label>Model name<input id="aiModelInput" maxlength="80" placeholder="gpt-4o-mini" /></label></div>
+        <div class="settings-actions"><button id="saveAiModel">Save AI model</button><span id="aiModelMsg" class="success-text" role="status"></span></div>
+      </div>
+      <p class="settings-note">To add or rotate API keys, update the matching environment variable on your hosting service, then restart/redeploy. This dashboard intentionally cannot reveal secret values.</p>
+    </section>
+
+    <section id="sec-security" class="section">
+      <div class="section-heading"><div><p class="eyebrow">PROTECTION & AUDIT</p><h2>Security & Audit</h2></div></div>
+      <p class="section-lead">Adjust login and pairing rate limits, session capacity, and review security-sensitive activity.</p>
+      <div id="securityFields" class="settings-fields"></div>
+      <div class="settings-actions"><button id="saveSecuritySettings">💾 Save security settings</button><span id="securityMsg" class="success-text" role="status"></span></div>
+      <h3>Audit trail</h3>
+      <div class="table-wrap"><table><thead><tr><th>Time</th><th>Event</th><th>Details</th></tr></thead><tbody id="auditBody"></tbody></table></div>
+    </section>
+
+    <section id="sec-plugins" class="section">
+      <div class="section-heading"><div><p class="eyebrow">EXTENSIONS & COMMAND MODULES</p><h2>Modules & Plugins</h2></div></div>
+      <p class="section-lead">Built-in command modules and optional service integrations available in this deployment.</p>
+      <div class="table-wrap"><table><thead><tr><th>Module / Integration</th><th>Status</th><th>Commands</th><th>Enabled</th></tr></thead><tbody id="pluginsBody"></tbody></table></div>
+      <p class="settings-note">These are the modules installed in this repository. Adding third-party packages or changing hosting environment variables requires a code/configuration deployment; this screen does not pretend to install arbitrary plugins.</p>
+    </section>
+
     <section id="sec-logs" class="section">
       <div class="section-heading"><div><p class="eyebrow">BOT HISTORY</p><h2>Activity Logs</h2></div></div>
       <div class="table-wrap"><table><thead><tr><th>Time</th><th>Type</th><th>Message</th></tr></thead><tbody id="logsBody"></tbody></table></div>
@@ -91,5 +156,6 @@
 </div>
 <script src="/js/dashboard.js"></script>
 <script src="/js/advanced-settings.js"></script>
+<script src="/js/admin-controls.js"></script>
 </body>
 </html>
