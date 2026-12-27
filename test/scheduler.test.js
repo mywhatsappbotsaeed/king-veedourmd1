@@ -56,3 +56,8 @@ test('reminders are removed when their WhatsApp session is removed', () => {
   store.removeSession(sessionId);
   assert.equal(store.getState().scheduledJobs.some(job => job.sessionId === sessionId), false);
 });
+
+
+test('scheduler does not eagerly import WhatsApp while command modules initialize', () => {
+  assert.equal(require.cache[require.resolve('../src/whatsapp')], undefined);
+});
