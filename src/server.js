@@ -199,6 +199,41 @@ function createServer() {
     res.json(updated);
   });
 
+
+  // ---------- Per-WhatsApp-session configuration (owner only) ----------
+  app.get('/api/sessions/:id/settings', requireAuth, (req, res) => {
+    const id = req.params.id;
+    if (!validSessionId(id) || !store.getState().sessions[id]) {
+      return res.status(404).json({ error: 'WhatsApp session not found' });
+    }
+    res.json(store.getSessionSettings(id));
+  });
+
+  app.post('/api/sessions/:id/settings', requireAuth, (req, res) => {
+    const id = req.params.id;
+    if (!validSessionId(id) || !store.getState().sessions[id]) {
+      return res.status(404).json({ error: 'WhatsApp session not found' });
+    }
+    const input = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    const stringFields = {
+      prefix: 3, autoReplyText: 500, welcomeText: 500, goodbyeText: 500, autoReactEmoji: 16
+    };
+    const booleanFields = ['autoReply', 'autoReact', 'autoRead', 'autoTyping', 'welcomeEnabled', 'goodbyeEnabled', 'antilink'];
+    const patch = {};
+    for (const [key, max] of Object.entries(stringFields)) {
+      if (typeof input[key] === 'string') patch[key] = input[key].trim().slice(0, max);
+    }
+    for (const key of booleanFields) {
+      if (typeof input[key] === 'boolean') patch[key] = input[key];
+    }
+    if (patch.prefix !== undefined && !patch.prefix) {
+      return res.status(400).json({ error: 'Prefix cannot be empty.' });
+    }
+    const updated = store.updateSessionSettings(id, patch);
+    store.log('settings', 'Settings updated for WhatsApp session ' + id);
+    res.json(updated);
+  });
+
   app.get('/api/commands', requireAuth, (req, res) => {
     res.json(listCommands());
   });
