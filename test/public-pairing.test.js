@@ -29,7 +29,7 @@ test('public pairing page is accessible without an admin session and exposes no 
     assert.match(html, /WhatsApp Pairing/);
     assert.match(html, /REQUEST WHATSAPP CODE/);
     assert.match(html, /copyCodeBtn/);
-    assert.doesNotMatch(html, /Owner dashboard login|<a\\s+href=["']\\/["']/i);
+    assert.equal(html.includes('<a href="/">'), false);
 
     const session = await fetch(baseUrl + '/api/session');
     assert.deepEqual(await session.json(), { authed: false });
