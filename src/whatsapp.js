@@ -14,8 +14,55 @@ const { handleMessage } = require('./commands');
 const { handleGroupParticipantsUpdate } = require('./commands/group');
 
 const SESSIONS_ROOT = process.env.AUTH_DIR || path.join(__dirname, '..', 'data', 'auth');
+const VV_CACHE_FILE = path.join(__dirname, '..', 'data', 'vv-cache.json');
 
 const runtime = new Map();
+const msgCache = new Map();
+
+// Load saved view-once cache from disk so restarts don't wipe it
+try {
+  if (fs.existsSync(VV_CACHE_FILE)) {
+    const saved = JSON.parse(fs.readFileSync(VV_CACHE_FILE, 'utf8'));
+    for (const [k, v] of Object.entries(saved)) msgCache.set(k, v);
+  }
+} catch (_) {}
+
+function saveVvCache() {
+  try {
+    fs.mkdirSync(path.dirname(VV_CACHE_FILE), { recursive: true });
+    fs.writeFileSync(VV_CACHE_FILE, JSON.stringify(Object.fromEntries(msgCache)));
+  } catch (_) {}
+}
+
+function unwrapAll(message) {
+  let current = message;
+  for (let i = 0; i < 6 && current; i++) {
+    const next =
+      current.ephemeralMessage?.message ||
+      current.viewOnceMessageV2?.message ||
+      current.viewOnceMessageV2Extension?.message ||
+      current.viewOnceMessage?.message ||
+      current.deviceSentMessage?.message ||
+      current.documentWithCaptionMessage?.message;
+    if (!next || next === current) break;
+    current = next;
+  }
+  return current;
+}
+
+function cacheMessage(m) {
+  if (!m?.key?.id || !m?.message) return;
+  const inner = unwrapAll(m.message);
+  const media = inner?.imageMessage || inner?.videoMessage || inner?.audioMessage;
+  if (!media || (!media.url && !media.directPath && !media.mediaKey)) return;
+
+  msgCache.set(m.key.id, m);
+  if (msgCache.size > 300) {
+    const oldestKey = msgCache.keys().next().value;
+    msgCache.delete(oldestKey);
+  }
+  saveVvCache();
+}
 
 function authDirFor(sessionId) {
   return path.join(SESSIONS_ROOT, sessionId);
@@ -62,16 +109,6 @@ async function startSession(sessionId) {
 
   rt.state = 'CONNECTING';
   rt.transportReady = false;
-
-  const msgCache = new Map();
-  const cacheMessage = (m) => {
-    if (!m?.key?.id || !m?.message) return;
-    msgCache.set(m.key.id, m);
-    if (msgCache.size > 1000) {
-      const oldestKey = msgCache.keys().next().value;
-      msgCache.delete(oldestKey);
-    }
-  };
 
   const sock = makeWASocket({
     version,
