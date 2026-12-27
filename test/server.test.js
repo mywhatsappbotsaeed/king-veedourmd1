@@ -189,12 +189,13 @@ test('advanced admin APIs manage users, groups, command policies, integrations a
     store.incCommandCount('ping', userId);
     const userUpdate = await fetch(instance.baseUrl + '/api/admin/users/' + encodeURIComponent(userId), {
       method: 'POST', headers: { cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ role: 'premium', premiumDays: 30, banned: true, note: 'Test profile' })
+      body: JSON.stringify({ role: 'premium', premiumDays: 30, dailyLimit: 25, banned: true, note: 'Test profile' })
     });
     assert.equal(userUpdate.status, 200);
     const profile = await userUpdate.json();
     assert.equal(profile.role, 'premium');
     assert.equal(profile.banned, true);
+    assert.equal(profile.dailyLimit, 25);
     assert.ok(profile.premiumUntil > Date.now());
 
     const users = await fetch(instance.baseUrl + '/api/admin/users', { headers: { cookie } });
