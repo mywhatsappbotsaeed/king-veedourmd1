@@ -74,7 +74,7 @@ function register(register) {
     category: 'GENERAL',
     description: 'Show the current command prefix',
     handler: async (sock, msg) => {
-      const { settings } = store.getState();
+      const settings = store.getSessionSettings(sock.sessionId);
       const text = box('PREFIX', [`*${toMonospace('CURRENT')}:* ${settings.prefix}`]);
       await sock.sendMessage(msg.key.remoteJid, { text }, { quoted: msg });
     }
@@ -99,7 +99,8 @@ function register(register) {
     description: 'Show the full command menu',
     handler: async (sock, msg) => {
       const { listCommands } = require('./index');
-      const { settings, stats } = store.getState();
+      const settings = store.getSessionSettings(sock.sessionId);
+      const { stats } = store.getState();
       const cmds = listCommands().filter((c) => c.enabled);
       const byCat = {};
       for (const c of cmds) {
@@ -145,7 +146,7 @@ function register(register) {
     category: 'GENERAL',
     description: 'Show help for using the bot',
     handler: async (sock, msg) => {
-      const { settings } = store.getState();
+      const settings = store.getSessionSettings(sock.sessionId);
       const text = box('HELP', [
         `Send *${settings.prefix}menu* to see all commands`,
         `Contact the owner with *${settings.prefix}owner*`
@@ -155,7 +156,7 @@ function register(register) {
   });
 
   const toggle = (key, label) => async (sock, msg, args) => {
-    if (!isOwner(msg)) return sock.sendMessage(msg.key.remoteJid, { text: box('DENIED', [`${toMonospace('OWNER ONLY')}`]) }, { quoted: msg });
+    if (!isOwner(msg, sock)) return sock.sendMessage(msg.key.remoteJid, { text: box('DENIED', [`${toMonospace('OWNER ONLY')}`]) }, { quoted: msg });
     const arg = (args[0] || '').toLowerCase();
     if (arg !== 'on' && arg !== 'off') {
       return sock.sendMessage(msg.key.remoteJid, { text: box('USAGE', [`.${toMonospace(key.toLowerCase())} on|off`]) }, { quoted: msg });
