@@ -45,7 +45,7 @@ number with its live status, and lets you log out or fully remove any of them.
 - WhatsApp pairing page (public — phone-number pairing code, no QR, supports multiple numbers)
 - WhatsApp Connections page (owner-only): every paired number, its status, log out / remove
 - Command manager with per-command role permissions and per-user cooldown policies.
-- User access manager: member/admin/premium roles, premium expiry, bans and account notes.
+- User access manager: member/admin/premium roles, premium expiry, daily command limits, bans and account notes.
 - Group manager: group rules, anti-link, anti-spam, anti-tag, blocked-word filters, approved domains, media lock and slow mode.
 - AI & integrations: configure the OpenAI model and securely store an OpenAI key encrypted at rest; view whether optional LibreTranslate, NewsAPI, TMDB and ScreenshotOne integrations are configured.
 - Security centre: configurable login/pairing rate limits, session capacity and audit trail.
