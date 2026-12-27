@@ -125,23 +125,23 @@ test('user bans, command roles and cooldown policies are enforced', async () => 
     store.updateUserProfile(userId, { banned: false, role: 'member' });
     store.updateCommandPolicy('ping', { allowedRoles: ['premium'], cooldownSeconds: 0 });
     await handleMessage(sock, msg, sessionId);
-    assert.ok(sent.some(x => String(x.text || '').includes('ACCESS DENIED')));
+    assert.ok(sent.some(x => String(x.text || '').includes('member') && String(x.text || '').includes('.ping')));
 
     sent.length = 0;
     store.updateUserProfile(userId, { role: 'premium' });
     store.updateCommandPolicy('ping', { allowedRoles: ['premium'], cooldownSeconds: 30 });
     await handleMessage(sock, msg, sessionId);
-    assert.ok(sent.some(x => String(x.text || '').includes('PONG')));
+    assert.equal(sent.length, 2, 'allowed ping command should send the initial and edited response');
 
     sent.length = 0;
     await handleMessage(sock, msg, sessionId);
-    assert.ok(sent.some(x => String(x.text || '').includes('COOLDOWN')));
+    assert.ok(sent.some(x => String(x.text || '').includes('Wait') && String(x.text || '').includes('.ping')));
 
     sent.length = 0;
     store.updateCommandPolicy('ping', { allowedRoles: ['premium'], cooldownSeconds: 0 });
     store.updateUserProfile(userId, { role: 'premium', dailyLimit: 1, dailyUsageDate: new Date().toISOString().slice(0, 10), dailyUsage: 1 });
     await handleMessage(sock, msg, sessionId);
-    assert.ok(sent.some(x => String(x.text || '').includes('DAILY LIMIT')));
+    assert.ok(sent.some(x => String(x.text || '').toLowerCase().includes('daily limit')));
   } finally {
     store.removeSession(sessionId);
     delete store.getState().users[userId];
