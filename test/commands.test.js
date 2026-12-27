@@ -139,20 +139,20 @@ test('user bans, command roles and cooldown policies are enforced', async () => 
     assert.ok(sent.some(x => typeof x.text === 'string' && x.text.startsWith('╭┈〔 🏓')), 'ping response should include a matching emoji in its header');
     const pingReply = sent.find(x => x.edit && typeof x.text === 'string') || sent.find(x => typeof x.text === 'string' && x.text.startsWith('╭┈〔 🏓'));
     assert.match(pingReply.text, /\d+\.\d{2} ms/);
-    assert.match(pingReply.text, /VERY FAST|FAST|GOOD|FAIR|SLOW/);
+    assert.ok(['VERY FAST','FAST','GOOD','FAIR','SLOW'].some(label => pingReply.text.includes(toMonospace(label))));
     assert.match(pingReply.text, /\d+h \d+m \d+s/);
     assert.ok(pingReply.text.includes('🤖 ' + toMonospace('King Veedour MD')));
     assert.doesNotMatch(pingReply.text, /📖 DETAILS:|🧩 COMMAND:|🗂️ CATEGORY:/);
 
     sent.length = 0;
     await handleMessage(sock, msg, sessionId);
-    assert.ok(sent.some(x => String(x.text || '').includes('Wait') && String(x.text || '').includes('.ping')));
+    assert.ok(sent.some(x => String(x.text || '').includes(toMonospace('Wait')) && String(x.text || '').includes('.𝚙𝚒𝚗𝚐')));
 
     sent.length = 0;
     store.updateCommandPolicy('ping', { allowedRoles: ['premium'], cooldownSeconds: 0 });
     store.updateUserProfile(userId, { role: 'premium', dailyLimit: 1, dailyUsageDate: new Date().toISOString().slice(0, 10), dailyUsage: 1 });
     await handleMessage(sock, msg, sessionId);
-    assert.ok(sent.some(x => String(x.text || '').toLowerCase().includes('daily limit')));
+    assert.ok(sent.some(x => String(x.text || '').includes(toMonospace('daily limit'))));
   } finally {
     store.removeSession(sessionId);
     delete store.getState().users[userId];
