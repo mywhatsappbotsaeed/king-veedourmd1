@@ -43,7 +43,7 @@ function updateSettings(patch) { state.settings = { ...state.settings, ...patch 
 function sessionDefaults() { return { ...defaultSettings(), botName: state.settings.botName, ownerName: state.settings.ownerName, ownerNumber: state.settings.ownerNumber }; }
 function getSessionSettings(id) {
   if (!state.sessionSettings[id]) { state.sessionSettings[id] = sessionDefaults(); save(); }
-  return { ...sessionDefaults(), ...state.sessionSettings[id] };
+  return { ...sessionDefaults(), ...state.sessionSettings[id], botName: state.sessionSettings[id].botName || state.settings.botName, ownerName: state.sessionSettings[id].ownerName || state.settings.ownerName, ownerNumber: state.sessionSettings[id].ownerNumber || state.settings.ownerNumber };
 }
 function updateSessionSettings(id, patch) {
   if (!state.sessions[id]) throw new Error('Unknown WhatsApp session');
