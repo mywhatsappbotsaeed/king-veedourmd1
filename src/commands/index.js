@@ -67,7 +67,7 @@ async function handleMessage(sock, msg, sessionId) {
   const text = getText(msg).trim();
   const settings = store.getSessionSettings(sessionId || sock.sessionId);
   if (settings.maintenance && !isOwner(msg, sock)) return;
-  if ((settings.mode || 'private') === 'private' && msg.key.remoteJid?.endsWith('@g.us') && !isOwner(msg, sock)) return;
+  if ((settings.mode || 'private') === 'private' && !isOwner(msg, sock)) return;
   const prefix = settings.prefix || '.';
 
   const wasRemoved = await checkAntilink(sock, msg, text).catch(() => false);
