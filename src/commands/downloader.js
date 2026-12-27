@@ -11,24 +11,6 @@ function buildUrl(parts) {
   return parts.join('');
 }
 
-function formatViews(views) {
-  const n = Number(views);
-  if (!Number.isFinite(n) || n <= 0) return 'N/A';
-  if (n >= 1_000_000_000) return (n / 1_000_000_000).toFixed(1).replace(/\.0$/, '') + 'B';
-  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M';
-  if (n >= 1_000) return (n / 1_000).toFixed(1).replace(/\.0$/, '') + 'K';
-  return String(n);
-}
-
-function formatSeconds(sec) {
-  const s = Math.max(0, Math.floor(Number(sec) || 0));
-  const hrs = Math.floor(s / 3600);
-  const mins = Math.floor((s % 3600) / 60);
-  const rem = s % 60;
-  if (hrs > 0) return `${hrs}:${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
-  return `${mins}:${String(rem).padStart(2, '0')}`;
-}
-
 function sanitizeFileName(name) {
   return String(name || 'track')
     .replace(/[\\/:*?"<>|]/g, '')
@@ -110,104 +92,6 @@ async function searchYouTubeNode(query) {
   };
 }
 
-async function fetchJson(url, options = {}, timeoutMs = 25000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      ...options,
-      signal: controller.signal,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        'Accept': 'application/json',
-        ...(options.headers || {})
-      }
-    });
-    const raw = await res.text();
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    if (raw.trim().startsWith('<')) throw new Error('HTML response');
-    return JSON.parse(raw);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function fetchAudioBuffer(downloadUrl, timeoutMs = 50000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(downloadUrl, {
-      redirect: 'follow',
-      signal: controller.signal,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-      }
-    });
-    if (!res.ok) throw new Error(`Audio HTTP ${res.status}`);
-    const contentType = String(res.headers.get('content-type') || '');
-    if (contentType.includes('text/html')) throw new Error('Audio URL returned HTML');
-    const arrayBuf = await res.arrayBuffer();
-    const buf = Buffer.from(arrayBuf);
-    if (buf.length < 8192) throw new Error('Audio file too small');
-    return buf;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-// 2. Active External Converter APIs (Bypasses Railway datacenter IP block)
-async function downloadViaExternalApis(videoUrl) {
-  const q = encodeURIComponent(videoUrl);
-  const endpoints = [
-    ['deline', async () => {
-      const u = buildUrl(['https', '://', 'api.', 'deline.web.id', '/downloader/ytmp3?url=', q]);
-      const data = await fetchJson(u);
-      const link = data?.result?.dlink || data?.result?.download || data?.result?.url || data?.dlink || data?.url;
-      if (!link) throw new Error('no dlink');
-      return fetchAudioBuffer(link);
-    }],
-    ['zenzxz', async () => {
-      const u = buildUrl(['https', '://', 'api.', 'zenzxz.my.id', '/downloader/ytmp3?url=', q]);
-      const data = await fetchJson(u);
-      const link = data?.result?.download_url || data?.result?.url || data?.data?.url || data?.url;
-      if (!link) throw new Error('no url');
-      return fetchAudioBuffer(link);
-    }],
-    ['nekolabs', async () => {
-      const u = buildUrl(['https', '://', 'api.', 'nekolabs.web.id', '/downloader/youtube/v1?url=', q, '&format=mp3']);
-      const data = await fetchJson(u);
-      const link = data?.result?.downloadUrl || data?.result?.url || data?.data?.downloadUrl || data?.url;
-      if (!link) throw new Error('no downloadUrl');
-      return fetchAudioBuffer(link);
-    }],
-    ['elrayyxml', async () => {
-      const u = buildUrl(['https', '://', 'api.', 'elrayyxml.web.id', '/api/downloader/ytmp3?url=', q]);
-      const data = await fetchJson(u);
-      const link = data?.result?.url || data?.result?.download_url || data?.data?.url || data?.url;
-      if (!link) throw new Error('no url');
-      return fetchAudioBuffer(link);
-    }],
-    ['ootaizumi', async () => {
-      const u = buildUrl(['https', '://', 'api.', 'ootaizumi.web.id', '/downloader/youtube?url=', q, '&format=mp3']);
-      const data = await fetchJson(u);
-      const link = data?.result?.download || data?.result?.url || data?.data?.url || data?.url;
-      if (!link) throw new Error('no url');
-      return fetchAudioBuffer(link);
-    }]
-  ];
-
-  const errs = [];
-  for (const [name, fn] of endpoints) {
-    try {
-      return await fn();
-    } catch (err) {
-      errs.push(`${name}:${err.message}`);
-    }
-  }
-  throw new Error(errs.join(', '));
-}
-
-// 3. Optional yt-dlp fallback (works if YT_COOKIES is configured in Railway Variables)
 async function ensureYtDlp() {
   if (fs.existsSync(YT_DLP_BIN) && fs.statSync(YT_DLP_BIN).size > 1_000_000) {
     return YT_DLP_BIN;
@@ -223,44 +107,68 @@ async function ensureYtDlp() {
   return YT_DLP_BIN;
 }
 
+function execYtDlp(bin, args, timeoutMs = 60000) {
+  return new Promise((resolve, reject) => {
+    execFile(bin, args, { timeout: timeoutMs, maxBuffer: 15 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (err) {
+        const msg = String(stderr || err.message || 'yt-dlp error')
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .slice(-2)
+          .join(' ');
+        return reject(new Error(msg.slice(0, 180)));
+      }
+      resolve(stdout);
+    });
+  });
+}
+
 async function downloadViaYtDlp(videoUrl) {
   const bin = await ensureYtDlp();
   const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const outTemplate = path.join('/tmp', `kv_yt_${id}.%(ext)s`);
   const expectedMp3 = outTemplate.replace('%(ext)s', 'mp3');
 
-  const args = [
+  const baseArgs = [
     '--no-check-certificate',
     '--no-playlist',
     '--no-warnings',
+    '--js-runtimes', `node:${process.execPath}`,
     '--extract-audio',
     '--audio-format', 'mp3',
     '--audio-quality', '128K',
     '--ffmpeg-location', ffmpegPath,
-    '-o', outTemplate,
-    videoUrl
+    '-o', outTemplate
   ];
 
   if (process.env.YT_COOKIES && process.env.YT_COOKIES.trim()) {
     fs.writeFileSync(YT_COOKIES_FILE, process.env.YT_COOKIES.trim());
-    args.unshift(YT_COOKIES_FILE);
-    args.unshift('--cookies');
+    baseArgs.unshift(YT_COOKIES_FILE);
+    baseArgs.unshift('--cookies');
   }
 
+  // Try flexible format selectors so yt-dlp never fails with "Requested format is not available"
+  const formatAttempts = [
+    ['-f', 'ba/b', videoUrl],
+    ['-f', 'best[ext=mp4]/best/worst', videoUrl],
+    ['--extractor-args', 'youtube:player_client=web_safari,mweb', '-f', 'b/ba', videoUrl]
+  ];
+
+  let lastErr = null;
   try {
-    await new Promise((resolve, reject) => {
-      execFile(bin, args, { timeout: 60000, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
-        if (err) {
-          const msg = String(stderr || err.message || 'yt-dlp error').split('\n').filter(Boolean).slice(-1).join(' ');
-          return reject(new Error(msg.slice(0, 140)));
+    for (const extra of formatAttempts) {
+      try {
+        await execYtDlp(bin, [...baseArgs, ...extra]);
+        if (fs.existsSync(expectedMp3)) {
+          const buffer = fs.readFileSync(expectedMp3);
+          if (buffer.length >= 8192) return buffer;
         }
-        resolve(stdout);
-      });
-    });
-    if (!fs.existsSync(expectedMp3)) throw new Error('MP3 output missing');
-    const buffer = fs.readFileSync(expectedMp3);
-    if (buffer.length < 8192) throw new Error('Empty audio file');
-    return buffer;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw lastErr || new Error('MP3 conversion failed');
   } finally {
     try {
       if (fs.existsSync(expectedMp3)) fs.unlinkSync(expectedMp3);
@@ -270,17 +178,7 @@ async function downloadViaYtDlp(videoUrl) {
 
 async function searchAndDownload(query) {
   const found = await searchYouTubeNode(query);
-
-  let buffer;
-  try {
-    buffer = await downloadViaExternalApis(found.url);
-  } catch (apiErr) {
-    try {
-      buffer = await downloadViaYtDlp(found.url);
-    } catch (ytErr) {
-      throw new Error(`APIs(${apiErr.message}) | YT(${ytErr.message})`);
-    }
-  }
+  const buffer = await downloadViaYtDlp(found.url);
 
   return {
     buffer,
