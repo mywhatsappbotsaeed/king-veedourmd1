@@ -136,6 +136,8 @@ function register(register) {
       // The owner dashboard stores the menu image globally; merge it into this session.
       const settings = {
         ...sessionSettings,
+        // Bot name and menu picture are configured globally in the owner dashboard.
+        botName: globalSettings.botName || sessionSettings.botName || 'KING VEEDOUR MD',
         botPicturePath: globalSettings.botPicturePath || sessionSettings.botPicturePath || '',
         botPictureUrl: globalSettings.botPictureUrl || sessionSettings.botPictureUrl || ''
       };
@@ -151,7 +153,8 @@ function register(register) {
       const weekday = date.toLocaleDateString('en-US', { weekday: 'long' });
       const dateStr = `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
 
-      let text = box('INFO BOT', [
+      const displayBotName = String(settings.botName || 'KING VEEDOUR MD').trim().slice(0, 40);
+      let text = `╭━━〔 👑 *${displayBotName}* 🤖 〕━━╮\\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\\n\\n` + box('INFO BOT', [
         `*${toMonospace('OWNER')}:* ${settings.ownerName}`,
         `*${toMonospace('VERSION')}:* ${settings.version}`,
         `*${toMonospace('COMMANDS')}:* ${cmds.length}`,
