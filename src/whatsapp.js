@@ -35,8 +35,13 @@ try {
 } catch (_) {}
 // This cache is only a convenience for quoted-message retrieval; keep it small and
 // rewrite it on startup so old oversized cache files are compacted without touching auth.
-if (msgCache.size > 100) {
-  while (msgCache.size > 100) msgCache.delete(msgCache.keys().next().value);
+if (msgCache.size > 50) {
+  while (msgCache.size > 50) msgCache.delete(msgCache.keys().next().value);
+}
+// Rewrite the disposable cache immediately so any oversized old cache is reclaimed at startup.
+if (fs.existsSync(VV_CACHE_FILE)) {
+  try { fs.writeFileSync(VV_CACHE_FILE, JSON.stringify(Object.fromEntries(msgCache))); }
+  catch (err) { console.error('Could not compact VV cache:', err.message); }
 }
 
 function saveVvCache() {
@@ -57,7 +62,7 @@ function cacheMessage(m) {
   if (!m?.key?.id || !m?.message) return;
   const existing = msgCache.get(m.key.id);
   msgCache.set(m.key.id, existing ? { ...existing, ...m, message: m.message } : m);
-  if (msgCache.size > 100) {
+  if (msgCache.size > 50) {
     const oldestKey = msgCache.keys().next().value;
     msgCache.delete(oldestKey);
   }
