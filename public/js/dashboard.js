@@ -121,27 +121,14 @@ document.getElementById('menuPicUploadBtn')?.addEventListener('click',async()=>{
   const button=document.getElementById('menuPicUploadBtn');
   if(!file){msg.textContent='Choose an image first.';return;}
   if(file.size>8*1024*1024){msg.textContent='Image must be 8MB or smaller.';return;}
+  const extension=(file.name.split('.').pop()||'').toLowerCase();
+  const mime=/^image\/(png|jpeg|webp)$/i.test(file.type)?file.type.toLowerCase():({png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'}[extension]||'');
+  if(!mime){msg.textContent='Unsupported image. Please choose PNG, JPEG or WEBP.';return;}
   button.disabled=true;msg.textContent='Uploading menu picture…';
   try {
-    // Use the File bytes API instead of FileReader: Android's document picker
-    // can return files that trigger FileReader errors even though the File is valid.
-    if (typeof file.arrayBuffer !== 'function') {
-      throw new Error('This browser cannot read the selected file. Refresh the panel and try again.');
-    }
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    if (!bytes.length) throw new Error('The selected image is empty. Choose it again.');
-    let binary = '';
-    const chunkSize = 0x8000;
-    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-      binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
-    }
-    const extension = (file.name.split('.').pop() || '').toLowerCase();
-    const mime = /^image\/(png|jpeg|jpg|webp)$/i.test(file.type)
-      ? file.type.toLowerCase()
-      : ({png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'}[extension] || '');
-    if (!mime) throw new Error('Unsupported image. Please choose PNG, JPEG or WEBP.');
-    const dataUrl = 'data:' + mime + ';base64,' + btoa(binary);
-    const res=await fetch('/api/settings/menu-picture',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dataUrl})});
+    // Send the browser File directly. Do not read it into JS memory: Android
+    // document-provider URIs can reject arrayBuffer()/FileReader access.
+    const res=await fetch('/api/settings/menu-picture',{method:'POST',headers:{'Content-Type':mime},body:file});
     const data=await res.json().catch(()=>({}));
     if(!res.ok)throw new Error(data.error||'Upload failed. Please try again.');
     currentSettings.botPictureUrl=data.previewUrl||'';
@@ -149,10 +136,8 @@ document.getElementById('menuPicUploadBtn')?.addEventListener('click',async()=>{
     msg.textContent='Menu picture uploaded successfully ✓';
     document.getElementById('menuPicFile').value='';
   } catch(error) {
-    msg.textContent=error.message||'Upload failed. Please try again.';
-  } finally {
-    button.disabled=false;
-  }
+    msg.textContent=error.message||'Upload failed. Please try selecting a copy saved on this device.';
+  } finally { button.disabled=false; }
 });
 document.getElementById('menuPicRemoveBtn')?.addEventListener('click',async()=>{
   const res=await fetch('/api/settings/menu-picture',{method:'DELETE'});const msg=document.getElementById('menuPicMsg');
