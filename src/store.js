@@ -6,7 +6,7 @@ const DB_FILE = process.env.DB_FILE || path.join(__dirname, '..', 'data', 'store
 
 function defaultSettings() {
   return {
-    botName: process.env.BOT_NAME || 'King Veedour MD', ownerName: process.env.OWNER_NAME || 'King Veedour',
+    botName: process.env.BOT_NAME || 'King Veedour MD', menuFooter: '🤖 {botName} 👑 • {prefix}menu', ownerName: process.env.OWNER_NAME || 'King Veedour',
     ownerNumber: process.env.OWNER_NUMBER || '', prefix: process.env.PREFIX || '.',
     version: '5.0.0', language: 'en', mode: 'public', maintenance: false, autoReply: false,
     aiModel: process.env.OPENAI_MODEL || 'gpt-4o-mini', loginMaxAttempts: 8, loginWindowMinutes: 15,
