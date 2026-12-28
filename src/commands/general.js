@@ -131,7 +131,14 @@ function register(register) {
     description: 'Show the full command menu',
     handler: async (sock, msg) => {
       const { listCommands } = require('./index');
-      const settings = store.getSessionSettings(sock.sessionId);
+      const sessionSettings = store.getSessionSettings(sock.sessionId);
+      const globalSettings = store.getState().settings || {};
+      // The owner dashboard stores the menu image globally; merge it into this session.
+      const settings = {
+        ...sessionSettings,
+        botPicturePath: globalSettings.botPicturePath || sessionSettings.botPicturePath || '',
+        botPictureUrl: globalSettings.botPictureUrl || sessionSettings.botPictureUrl || ''
+      };
       const { stats } = store.getState();
       const cmds = listCommands().filter((c) => c.enabled);
       const byCat = {};
