@@ -7,20 +7,20 @@ async function botAdmin(sock,jid){
   const metadata=await sock.groupMetadata(jid);
   const user=sock.user||{};
   const mapping=sock.signalRepository?.lidMapping;
-  const identities=new Set([user.id,user.lid,user.phoneNumber].filter(Boolean).map(normalizeJid));
-  const addIdentity=value=>{if(value)identities.add(normalizeJid(value));};
-  // Baileys may expose the linked session as a LID while group metadata
-  // identifies the same participant by phone JID (or the reverse).
+  const identities=new Set();
+  const addIdentity=value=>{if(typeof value==='string'&&value.trim())identities.add(normalizeJid(value));};
+  for(const value of [user.id,user.lid,user.phoneNumber,user.jid])addIdentity(value);
+  // A linked WhatsApp session can appear as a LID in one place and a phone JID in another.
   for(const value of [...identities]){
     try{
-      if(value.endsWith('@s.whatsapp.net')&&mapping?.getLIDForPN) addIdentity(await mapping.getLIDForPN(value));
-      if(value.endsWith('@lid')&&mapping?.getPNForLID) addIdentity(await mapping.getPNForLID(value));
+      if(value.endsWith('@s.whatsapp.net')&&mapping?.getLIDForPN)addIdentity(await mapping.getLIDForPN(value));
+      if(value.endsWith('@lid')&&mapping?.getPNForLID)addIdentity(await mapping.getPNForLID(value));
     }catch(_){}
   }
   return metadata.participants.some(p=>{
-    const participantIds=[p.id,p.lid,p.phoneNumber].filter(Boolean).map(normalizeJid);
+    const participantIds=[p.id,p.jid,p.lid,p.phoneNumber,p.pn].filter(Boolean).map(normalizeJid);
     const matches=participantIds.some(id=>identities.has(id));
-    return matches&&(p.admin==='admin'||p.admin==='superadmin');
+    return matches&&(p.admin==='admin'||p.admin==='superadmin'||p.isAdmin===true||p.isSuperAdmin===true);
   });
 }
 const reply=(s,m,t,a)=>s.sendMessage(m.key.remoteJid,{text:box(t,a)},{quoted:m});
