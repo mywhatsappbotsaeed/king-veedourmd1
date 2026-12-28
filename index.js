@@ -29,7 +29,30 @@ function recoverSessionIndexFromAuthFiles() {
   return recovered;
 }
 
+function reportPersistentStorage() {
+  const root = path.dirname(process.env.DB_FILE || path.join(__dirname, 'data', 'store.json'));
+  const files = [];
+  function walk(dir, depth = 0) {
+    if (depth > 5) return;
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      try {
+        const stat = fs.statSync(full);
+        if (stat.isDirectory()) walk(full, depth + 1);
+        else files.push({ path: path.relative(root, full), bytes: stat.size });
+      } catch (_) {}
+    }
+  }
+  walk(root);
+  files.sort((a, b) => b.bytes - a.bytes);
+  console.log('[storage-report] top files:', JSON.stringify(files.slice(0, 15).map(f => ({ path: f.path, MB: +(f.bytes / 1048576).toFixed(2) }))));
+  console.log('[storage-report] total scanned MB:', +(files.reduce((n, f) => n + f.bytes, 0) / 1048576).toFixed(2));
+}
+
 async function main() {
+  reportPersistentStorage();
   store.load();
   const recoveredSessions = recoverSessionIndexFromAuthFiles();
   if (recoveredSessions) {
