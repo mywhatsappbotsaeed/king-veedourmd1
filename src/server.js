@@ -627,27 +627,49 @@ function createServer() {
     if (!match) {
       return res.status(400).json({ error: 'Unsupported image type. Use PNG, JPEG or WEBP.' });
     }
+
     const mime = match[1];
     const ext = ALLOWED_IMAGE_TYPES[mime];
-    const base64 = match[2];
+    const base64 = match[2].replace(/\s/g, '');
     const buffer = Buffer.from(base64, 'base64');
+    if (!buffer.length || buffer.toString('base64').replace(/=+$/, '') !== base64.replace(/=+$/, '')) {
+      return res.status(400).json({ error: 'The uploaded image data is invalid. Please choose the image again.' });
+    }
     if (buffer.length > 8 * 1024 * 1024) {
       return res.status(400).json({ error: 'Image too large (max 8MB)' });
     }
 
-    // Remove any previously uploaded menu picture (different extension included)
-    for (const e of Object.values(ALLOWED_IMAGE_TYPES)) {
-      const old = path.join(UPLOAD_DIR, `menu-picture.${e}`);
-      if (fs.existsSync(old)) fs.unlinkSync(old);
+    const isPng = buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    const isJpeg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+    const isWebp = buffer.length >= 12 && buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP';
+    if ((mime === 'image/png' && !isPng) ||
+        ((mime === 'image/jpeg' || mime === 'image/jpg') && !isJpeg) ||
+        (mime === 'image/webp' && !isWebp)) {
+      return res.status(400).json({ error: 'The selected file does not match its image type.' });
     }
 
     const filePath = path.join(UPLOAD_DIR, `menu-picture.${ext}`);
-    fs.writeFileSync(filePath, buffer);
+    const temporaryPath = `${filePath}.${process.pid}.tmp`;
+    try {
+      fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+      fs.writeFileSync(temporaryPath, buffer);
+      fs.renameSync(temporaryPath, filePath);
 
-    const publicUrl = `/uploads/menu-picture.${ext}?v=${Date.now()}`;
-    store.updateSettings({ botPicturePath: filePath, botPictureUrl: '' });
-    store.log('settings', 'Menu picture uploaded from dashboard');
-    res.json({ ok: true, previewUrl: publicUrl });
+      // Keep the previous image until the replacement has been safely written.
+      for (const e of new Set(Object.values(ALLOWED_IMAGE_TYPES))) {
+        const old = path.join(UPLOAD_DIR, `menu-picture.${e}`);
+        if (old !== filePath && fs.existsSync(old)) fs.unlinkSync(old);
+      }
+
+      const publicUrl = `/uploads/menu-picture.${ext}?v=${Date.now()}`;
+      store.updateSettings({ botPicturePath: filePath, botPictureUrl: '' });
+      store.log('settings', 'Menu picture uploaded from dashboard');
+      return res.json({ ok: true, previewUrl: publicUrl });
+    } catch (err) {
+      try { if (fs.existsSync(temporaryPath)) fs.unlinkSync(temporaryPath); } catch (_) {}
+      store.log('error', 'Menu picture upload failed: ' + err.message);
+      return res.status(500).json({ error: 'Could not save the menu picture. Please try again.' });
+    }
   });
 
   app.delete('/api/settings/menu-picture', requireAuth, (req, res) => {

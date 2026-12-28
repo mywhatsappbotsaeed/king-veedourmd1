@@ -60,7 +60,14 @@ function register(register) {
     category: 'GENERAL',
     description: 'Show bot uptime and status',
     handler: async (sock, msg) => {
-      const settings = store.getSessionSettings(sock.sessionId);
+      const sessionSettings = store.getSessionSettings(sock.sessionId);
+      const globalSettings = store.getState().settings;
+      // The menu picture is configured globally in the owner panel, not per session.
+      const settings = {
+        ...sessionSettings,
+        botPicturePath: globalSettings.botPicturePath || '',
+        botPictureUrl: globalSettings.botPictureUrl || ''
+      };
       const { stats } = store.getState();
       const text = box('ALIVE', [
         `*${toMonospace('STATUS')}:* ${settings.botName} is online`,

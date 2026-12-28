@@ -118,12 +118,24 @@ function renderMenuPicturePreview(){
 }
 document.getElementById('menuPicUploadBtn')?.addEventListener('click',async()=>{
   const file=document.getElementById('menuPicFile').files[0];const msg=document.getElementById('menuPicMsg');
+  const button=document.getElementById('menuPicUploadBtn');
   if(!file){msg.textContent='Choose an image first.';return;}
   if(file.size>8*1024*1024){msg.textContent='Image must be 8MB or smaller.';return;}
-  const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);});
-  const res=await fetch('/api/settings/menu-picture',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dataUrl})});
-  const data=await res.json().catch(()=>({}));msg.textContent=res.ok?'Menu picture uploaded ✓':(data.error||'Upload failed.');
-  if(res.ok){currentSettings.botPictureUrl=data.previewUrl;renderMenuPicturePreview();}
+  button.disabled=true;msg.textContent='Uploading menu picture…';
+  try {
+    const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('Could not read the selected image.'));reader.readAsDataURL(file);});
+    const res=await fetch('/api/settings/menu-picture',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dataUrl})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok)throw new Error(data.error||'Upload failed. Please try again.');
+    currentSettings.botPictureUrl=data.previewUrl||'';
+    renderMenuPicturePreview();
+    msg.textContent='Menu picture uploaded successfully ✓';
+    document.getElementById('menuPicFile').value='';
+  } catch(error) {
+    msg.textContent=error.message||'Upload failed. Please try again.';
+  } finally {
+    button.disabled=false;
+  }
 });
 document.getElementById('menuPicRemoveBtn')?.addEventListener('click',async()=>{
   const res=await fetch('/api/settings/menu-picture',{method:'DELETE'});const msg=document.getElementById('menuPicMsg');
