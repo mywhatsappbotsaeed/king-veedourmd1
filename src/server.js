@@ -109,7 +109,36 @@ class FileSessionStore extends session.Store {
       }));
       removed += results.reduce((sum, value) => sum + value, 0);
     }
-    return { removed, scanned: candidates.length };
+    // Keep the dashboard cookie store bounded even if automated traffic creates
+    // many distinct browser sessions. This directory contains only dashboard
+    // login cookies; WhatsApp pairing credentials live under AUTH_DIR and are
+    // never touched by this cleanup.
+    const remaining = (await fs.promises.readdir(this.directory).catch(() => []))
+      .filter(name => name.endsWith('.json'));
+    let capped = 0;
+    if (remaining.length > 2000) {
+      const ranked = [];
+      for (let i = 0; i < remaining.length; i += 250) {
+        const batch = remaining.slice(i, i + 250);
+        const stats = await Promise.all(batch.map(async name => {
+          try {
+            const stat = await fs.promises.stat(path.join(this.directory, name));
+            return { name, mtimeMs: stat.mtimeMs };
+          } catch (_) { return null; }
+        }));
+        ranked.push(...stats.filter(Boolean));
+      }
+      ranked.sort((a, b) => a.mtimeMs - b.mtimeMs);
+      const excess = Math.max(0, ranked.length - 2000);
+      for (const item of ranked.slice(0, excess)) {
+        try {
+          await fs.promises.unlink(path.join(this.directory, item.name));
+          removed++;
+          capped++;
+        } catch (_) {}
+      }
+    }
+    return { removed, scanned: candidates.length, capped };
   }
 }
 function consumePublicLimit(key, limit, windowMs) {
