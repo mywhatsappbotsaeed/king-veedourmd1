@@ -28,6 +28,7 @@ function initDashboard() {
   if (typeof window.loadSettings === 'function') window.loadSettings();
   if (typeof window.loadAdminControls === 'function') window.loadAdminControls();
   loadLogs();
+  loadStorage();
   setInterval(loadOverview,5000); setInterval(loadWhatsapp,5000);
 }
 function setupNav() {
@@ -37,6 +38,7 @@ function setupNav() {
     a.classList.add('active');
     document.querySelectorAll('.section').forEach((s)=>s.classList.remove('active'));
     document.getElementById('sec-'+a.dataset.section).classList.add('active');
+    if(a.dataset.section==='storage')loadStorage();
   }));
   document.getElementById('logoutLink').addEventListener('click',async(e)=>{
     e.preventDefault(); await fetch('/api/logout-session',{method:'POST'});
@@ -148,6 +150,35 @@ async function loadLogs(){
   const res=await fetch('/api/logs?limit=300');if(!res.ok)return;const logs=await res.json();
   document.getElementById('logsBody').innerHTML=logs.map(l=>'<tr><td>'+escapeHtml(new Date(l.time).toLocaleString())+'</td><td>'+escapeHtml(l.type)+'</td><td>'+escapeHtml(l.message)+'</td></tr>').join('');
 }
+async function loadStorage(){
+  const summary=document.getElementById('storageSummary');
+  const body=document.getElementById('storageBreakdown');
+  if(!summary||!body)return;
+  const res=await fetch('/api/storage');
+  if(!res.ok){summary.textContent='Could not load storage information.';return;}
+  const data=await res.json();
+  summary.innerHTML='<div class="stat-card"><div class="label">Persistent data size</div><div class="value">'+escapeHtml(data.totalMB)+' MB</div></div>'+
+    '<div class="stat-card"><div class="label">Storage location</div><div class="value">'+escapeHtml(data.root)+'</div></div>'+
+    '<div class="stat-card"><div class="label">Protected WhatsApp data</div><div class="value">'+escapeHtml(((data.categories.find(x=>x.protected&&x.name==='auth')||{}).bytes/1048576||0).toFixed(2))+' MB</div></div>';
+  body.innerHTML=data.categories.map(item=>'<tr><td><strong>'+escapeHtml(item.label||item.name)+'</strong></td><td>'+escapeHtml((item.bytes/1048576).toFixed(2))+' MB</td><td>'+escapeHtml(item.files)+'</td><td>'+(item.protected?'<span class="status-pill status-connected">Protected</span>':'<span class="muted-cell">Not auto-deleted</span>')+'</td></tr>').join('')||'<tr><td colspan="4" class="muted-cell">No persistent files found.</td></tr>';
+}
+document.getElementById('refreshStorageBtn')?.addEventListener('click',loadStorage);
+document.getElementById('cleanStorageBtn')?.addEventListener('click',async()=>{
+  const targets=[...document.querySelectorAll('[data-storage-target]:checked')].map(el=>el.dataset.storageTarget);
+  const msg=document.getElementById('storageMsg');
+  if(!targets.length){msg.textContent='Select at least one cleanup item.';return;}
+  if(!confirm('Clear only the selected disposable data? WhatsApp authentication and bot files are protected.'))return;
+  const button=document.getElementById('cleanStorageBtn');button.disabled=true;msg.textContent='Cleaning selected items…';
+  try{
+    const res=await fetch('/api/storage/cleanup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({targets})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok)throw new Error(data.error||'Storage cleanup failed.');
+    msg.textContent='Cleanup complete: '+data.removedFiles+' files · '+data.removedMB+' MB freed.';
+    await loadStorage();
+    if(typeof loadLogs==='function')loadLogs();
+  }catch(error){msg.textContent=error.message||'Storage cleanup failed.';}
+  finally{button.disabled=false;}
+});
 document.getElementById('downloadBackupBtn').addEventListener('click',()=>{window.location.href='/api/backup';});
 document.getElementById('restoreBtn').addEventListener('click',async()=>{
   const file=document.getElementById('restoreFile').files[0];if(!file)return;
