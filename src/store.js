@@ -52,7 +52,7 @@ function load() {
   } catch (err) { console.error('Failed to load store, starting fresh:', err.message); state = defaultState(); }
   return state;
 }
-function save() { try { fs.mkdirSync(path.dirname(DB_FILE), { recursive: true }); fs.writeFileSync(DB_FILE, JSON.stringify(state, null, 2)); } catch (err) { console.error('Failed to save store:', err.message); } }
+function save() { try { fs.mkdirSync(path.dirname(DB_FILE), { recursive: true }); const tmp = DB_FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(state)); fs.renameSync(tmp, DB_FILE); } catch (err) { try { if (fs.existsSync(DB_FILE + '.tmp')) fs.unlinkSync(DB_FILE + '.tmp'); } catch (_) {} console.error('Failed to save store:', err.message); } }
 function getState() { return state; }
 function updateSettings(patch) { state.settings = { ...state.settings, ...patch }; for (const id of Object.keys(state.sessions || {})) { state.sessionSettings[id] = { ...(state.sessionSettings[id] || defaultSettings()) }; for (const key of ['botName', 'ownerName', 'ownerNumber', 'prefix', 'mode']) if (Object.prototype.hasOwnProperty.call(patch, key)) state.sessionSettings[id][key] = patch[key]; } save(); return state.settings; }
 function sessionDefaults() { return { ...defaultSettings(), botName: state.settings.botName, ownerName: state.settings.ownerName, ownerNumber: state.settings.ownerNumber, prefix: state.settings.prefix }; }
@@ -64,7 +64,7 @@ function updateSessionSettings(id, patch) {
   if (!state.sessions[id]) throw new Error('Unknown WhatsApp session');
   state.sessionSettings[id] = { ...getSessionSettings(id), ...patch }; save(); return getSessionSettings(id);
 }
-function log(type, message) { state.logs.unshift({ time: Date.now(), type, message }); if (state.logs.length > 2000) state.logs.length = 2000; save(); }
+function log(type, message) { state.logs.unshift({ time: Date.now(), type, message: String(message).slice(0, 1000) }); if (state.logs.length > 200) state.logs.length = 200; save(); }
 function incCommandCount(name, user) { state.stats.commandsExecuted += 1; if (name) state.stats.commandStats[name] = (state.stats.commandStats[name] || 0) + 1; if (user) state.stats.userStats[user] = (state.stats.userStats[user] || 0) + 1; save(); }
 function setCommandEnabled(name, enabled) { state.commands[name] = { ...(state.commands[name] || {}), enabled }; save(); }
 function isCommandEnabled(name) { const c = state.commands[name]; return !c || c.enabled !== false; }
