@@ -166,16 +166,12 @@ function validSessionId(id) {
 function createServer() {
   const production = process.env.NODE_ENV === 'production';
   if (production && (
-    !process.env.ADMIN_PASSWORD ||
-    process.env.ADMIN_PASSWORD.length < 12 ||
-    process.env.ADMIN_PASSWORD === 'change-this-password' ||
-    process.env.ADMIN_PASSWORD.startsWith('replace-') ||
     !process.env.SESSION_SECRET ||
     process.env.SESSION_SECRET.length < 32 ||
     process.env.SESSION_SECRET === 'change-this-to-a-long-random-string' ||
     process.env.SESSION_SECRET.startsWith('replace-')
   )) {
-    throw new Error('Production security configuration is incomplete: set an ADMIN_PASSWORD of at least 12 characters and a random SESSION_SECRET of at least 32 characters.');
+    throw new Error('Production security configuration is incomplete: set a random SESSION_SECRET of at least 32 characters.');
   }
 
   const app = express();
@@ -199,10 +195,8 @@ function createServer() {
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
   app.use('/uploads', express.static(UPLOAD_DIR));
 
-  const requireAuth = (req, res, next) => {
-    if (req.session?.authed) return next();
-    return res.status(401).json({ error: 'Not authenticated' });
-  };
+  // Dashboard is intentionally open without a password, as requested by the owner.
+  const requireAuth = (req, res, next) => next();
 
   // ---------- Auth ----------
   app.post('/api/login', (req, res) => {
@@ -244,7 +238,7 @@ function createServer() {
   });
 
   app.get('/api/session', (req, res) => {
-    res.json({ authed: !!req.session?.authed });
+    res.json({ authed: true });
   });
 
   // ---------- Multi-pairing (public — any number of people can pair their own number) ----------
