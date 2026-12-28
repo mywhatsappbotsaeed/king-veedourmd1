@@ -36,6 +36,7 @@
       <a href="#" data-section="security"><span>🧰</span> Security & Audit</a>
       <a href="#" data-section="plugins"><span>🧩</span> Modules & Plugins</a>
       <a href="#" data-section="logs"><span>📜</span> Activity Logs</a>
+      <a href="#" data-section="storage"><span>🧹</span> Storage Cleanup</a>
       <a href="#" data-section="backup"><span>💾</span> Backup / Restore</a>
       <a href="#" id="logoutLink" class="logout-link"><span>🚪</span> Log out</a>
     </nav>
@@ -146,6 +147,28 @@
     <section id="sec-logs" class="section">
       <div class="section-heading"><div><p class="eyebrow">BOT HISTORY</p><h2>Activity Logs</h2></div></div>
       <div class="table-wrap"><table><thead><tr><th>Time</th><th>Type</th><th>Message</th></tr></thead><tbody id="logsBody"></tbody></table></div>
+    </section>
+
+    <section id="sec-storage" class="section">
+      <div class="section-heading"><div><p class="eyebrow">DISK SPACE & SAFE MAINTENANCE</p><h2>Storage Cleanup</h2></div><span class="section-tag">AUTH DATA PROTECTED</span></div>
+      <p class="section-lead">Review persistent storage and clear disposable data. WhatsApp authentication, paired sessions, bot settings, commands, uploads and backups are never included in cleanup.</p>
+      <div id="storageSummary" class="grid"></div>
+      <div class="settings-subgroup">
+        <h4>Storage breakdown</h4>
+        <div class="table-wrap"><table><thead><tr><th>Folder</th><th>Size</th><th>Files</th><th>Protection</th></tr></thead><tbody id="storageBreakdown"></tbody></table></div>
+      </div>
+      <div class="settings-subgroup">
+        <h4>Safe cleanup options</h4>
+        <p class="settings-note">Select what to clear. Temporary files are removed only when older than 24 hours. Cache cleanup is limited to /data/cache, /data/tmp and /data/temp.</p>
+        <div class="settings-fields">
+          <label><input type="checkbox" data-storage-target="activity-logs" checked /> Clear bot activity log history</label>
+          <label><input type="checkbox" data-storage-target="expired-web-sessions" checked /> Remove expired dashboard login sessions</label>
+          <label><input type="checkbox" data-storage-target="temporary-files" checked /> Remove old temporary files</label>
+          <label><input type="checkbox" data-storage-target="cache-folders" /> Clear safe cache / temp folders</label>
+        </div>
+        <div class="settings-actions"><button id="refreshStorageBtn" class="secondary" style="width:auto;">↻ Refresh storage</button><button id="cleanStorageBtn" style="width:auto;">🧹 Clean selected items</button><span id="storageMsg" class="success-text" role="status"></span></div>
+      </div>
+      <p class="settings-note">Never delete anything inside WhatsApp authentication. Railway's own build/runtime logs are managed by Railway and are separate from this volume cleanup.</p>
     </section>
 
     <section id="sec-backup" class="section">
