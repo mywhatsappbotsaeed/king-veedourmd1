@@ -49,7 +49,17 @@ function load() {
         if (!state.sessionSettings[id]) state.sessionSettings[id] = { ...defaultSettings(), ...Object.fromEntries(Object.keys(defaultSettings()).filter(k => parsed.settings && parsed.settings[k] !== undefined).map(k => [k, parsed.settings[k]])) };
       }
     } else save();
-  } catch (err) { console.error('Failed to load store, starting fresh:', err.message); state = defaultState(); }
+  } catch (err) {
+    console.error('Failed to load store, starting fresh:', err.message);
+    state = defaultState();
+    // The JSON index is already unreadable (often a previous ENOSPC partial write).
+    // Remove only this disposable index so a fresh compact one can be written;
+    // WhatsApp auth directories are separate and are never touched here.
+    try { if (fs.existsSync(DB_FILE)) fs.unlinkSync(DB_FILE); } catch (cleanupErr) {
+      console.error('Could not remove corrupted store index:', cleanupErr.message);
+    }
+    save();
+  }
   return state;
 }
 function save() { try { fs.mkdirSync(path.dirname(DB_FILE), { recursive: true }); const tmp = DB_FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(state)); fs.renameSync(tmp, DB_FILE); } catch (err) { try { if (fs.existsSync(DB_FILE + '.tmp')) fs.unlinkSync(DB_FILE + '.tmp'); } catch (_) {} console.error('Failed to save store:', err.message); } }
