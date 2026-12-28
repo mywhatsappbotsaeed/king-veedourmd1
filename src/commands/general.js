@@ -22,6 +22,48 @@ function fmtDuration(ms) {
 }
 
 function register(register) {
+  register('storage', {
+    category: 'OWNER',
+    description: 'Inspect persistent storage usage without deleting WhatsApp data (owner only)',
+    handler: async (sock, msg) => {
+      if (!isOwner(msg, sock)) return sock.sendMessage(msg.key.remoteJid, { text: box('DENIED', ['OWNER ONLY']) }, { quoted: msg });
+      const root = process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data';
+      let total = 0, files = 0, errors = 0;
+      const largest = [];
+      const top = new Map();
+      const stack = [{ dir: root, depth: 0, bucket: null }];
+      while (stack.length && files < 150000) {
+        const item = stack.pop();
+        let entries;
+        try { entries = fs.readdirSync(item.dir, { withFileTypes: true }); } catch (_) { errors++; continue; }
+        for (const entry of entries) {
+          const full = require('path').join(item.dir, entry.name);
+          try {
+            const st = fs.lstatSync(full);
+            if (st.isSymbolicLink()) continue;
+            const bucket = item.bucket || entry.name;
+            if (st.isDirectory()) {
+              if (item.depth < 12) stack.push({ dir: full, depth: item.depth + 1, bucket });
+            } else if (st.isFile()) {
+              files++; total += st.size;
+              top.set(bucket, (top.get(bucket) || 0) + st.size);
+              largest.push({ path: full.slice(root.length + 1), size: st.size });
+              if (largest.length > 25) { largest.sort((a,b) => b.size-a.size); largest.length = 15; }
+            }
+          } catch (_) { errors++; }
+        }
+      }
+      let disk = 'unavailable';
+      try {
+        const s = fs.statfsSync(root);
+        disk = ((s.blocks - s.bfree) * s.bsize / 1048576).toFixed(1) + ' MB used / ' + (s.blocks * s.bsize / 1048576).toFixed(1) + ' MB total';
+      } catch (_) {}
+      const topLines = [...top.entries()].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([name,bytes]) => name + ': ' + (bytes/1048576).toFixed(2) + ' MB');
+      const bigLines = largest.sort((a,b)=>b.size-a.size).slice(0,8).map(x => x.path + ': ' + (x.size/1048576).toFixed(2) + ' MB');
+      const lines = ['Mount: ' + root, 'Filesystem: ' + disk, 'Scanned: ' + (total/1048576).toFixed(2) + ' MB in ' + files + ' files', 'Scan errors: ' + errors, 'Top folders:', ...(topLines.length ? topLines : ['(none)']), 'Largest files:', ...(bigLines.length ? bigLines : ['(none)']), files >= 150000 ? 'Scan reached its 150,000-file safety limit.' : 'Read-only scan; no files were changed.'];
+      await sock.sendMessage(msg.key.remoteJid, { text: box('STORAGE AUDIT', lines) }, { quoted: msg });
+    }
+  });
   register('ping', {
     category: 'GENERAL',
     description: 'Show bot response latency',
