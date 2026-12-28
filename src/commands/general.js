@@ -154,7 +154,7 @@ function register(register) {
       const dateStr = `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
 
       const displayBotName = String(settings.botName || 'KING VEEDOUR MD').trim().slice(0, 40);
-      let text = `╭━━〔 👑 *${displayBotName}* 🤖 〕━━╮\\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\\n\\n` + box('INFO BOT', [
+      let text = `╭━━〔 👑 *${displayBotName}* 🤖 〕━━╮\n╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯\n\n` + box('INFO BOT', [
         `*${toMonospace('OWNER')}:* ${settings.ownerName}`,
         `*${toMonospace('VERSION')}:* ${settings.version}`,
         `*${toMonospace('COMMANDS')}:* ${cmds.length}`,
@@ -169,6 +169,12 @@ function register(register) {
         const lines = [`→ \`${cat} COMMANDS\``, ...names.map((n) => `*.${toMonospace(n)}*`)];
         text += box(`${cat} MENU`, lines) + '\n\n';
       }
+
+      const footerTemplate = String(globalSettings.menuFooter || '🤖 {botName} 👑 • {prefix}menu').trim();
+      const menuFooter = footerTemplate
+        .replace(/\{botName\}/gi, displayBotName)
+        .replace(/\{prefix\}/gi, String(settings.prefix || '.'));
+      text += '\\n\\n' + menuFooter;
 
       const picturePath = settings.botPicturePath;
       const pictureUrl = settings.botPictureUrl;
