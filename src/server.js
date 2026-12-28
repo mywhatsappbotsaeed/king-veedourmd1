@@ -334,7 +334,7 @@ function createServer() {
   app.post('/api/settings', requireAuth, (req, res) => {
     const input = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
     const allowed = {
-      botName: ['string', 40], ownerName: ['string', 40], ownerNumber: ['string', 20],
+      botName: ['string', 40], menuFooter: ['string', 180], ownerName: ['string', 40], ownerNumber: ['string', 20],
       prefix: ['string', 3], autoReplyText: ['string', 500], welcomeText: ['string', 500],
       goodbyeText: ['string', 500], autoReactEmoji: ['string', 16], aiModel: ['string', 80]
     };
