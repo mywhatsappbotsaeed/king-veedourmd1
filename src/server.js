@@ -617,6 +617,188 @@ function createServer() {
     res.json(logs);
   });
 
+  // ---------- Safe persistent storage management (owner only) ----------
+  const storageRoot = path.resolve(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data');
+  const authRoot = path.resolve(process.env.AUTH_DIR || path.join(storageRoot, 'auth'));
+
+  function measureStoragePath(target) {
+    let bytes = 0;
+    let files = 0;
+    function walk(current, depth = 0) {
+      if (depth > 20) return;
+      let entries = [];
+      try { entries = fs.readdirSync(current, { withFileTypes: true }); } catch (_) { return; }
+      for (const entry of entries) {
+        const full = path.join(current, entry.name);
+        try {
+          const stat = fs.lstatSync(full);
+          if (stat.isSymbolicLink()) continue;
+          if (stat.isDirectory()) walk(full, depth + 1);
+          else if (stat.isFile()) { bytes += stat.size; files++; }
+        } catch (_) {}
+      }
+    }
+    try {
+      const stat = fs.lstatSync(target);
+      if (stat.isSymbolicLink()) return { bytes: 0, files: 0 };
+      if (stat.isFile()) return { bytes: stat.size, files: 1 };
+      if (stat.isDirectory()) walk(target);
+    } catch (_) {}
+    return { bytes, files };
+  }
+
+  function getStorageSnapshot() {
+    let entries = [];
+    try { entries = fs.readdirSync(storageRoot, { withFileTypes: true }); } catch (_) {}
+    const categories = [];
+    let totalBytes = 0;
+    for (const entry of entries) {
+      const full = path.join(storageRoot, entry.name);
+      const measured = measureStoragePath(full);
+      totalBytes += measured.bytes;
+      const isAuth = path.resolve(full) === authRoot;
+      categories.push({
+        name: entry.name,
+        bytes: measured.bytes,
+        files: measured.files,
+        protected: isAuth || ['uploads', 'web-sessions'].includes(entry.name),
+        label: isAuth ? 'WhatsApp authentication (protected)' :
+          entry.name === 'uploads' ? 'Bot uploads (protected)' :
+          entry.name === 'web-sessions' ? 'Dashboard sessions (expired only)' : entry.name
+      });
+    }
+    return {
+      root: storageRoot,
+      totalBytes,
+      totalMB: +(totalBytes / 1048576).toFixed(2),
+      categories: categories.sort((a, b) => b.bytes - a.bytes)
+    };
+  }
+
+  function removeTreeContents(directory) {
+    let removed = 0;
+    let bytes = 0;
+    let entries = [];
+    try { entries = fs.readdirSync(directory, { withFileTypes: true }); } catch (_) { return { removed, bytes }; }
+    for (const entry of entries) {
+      const full = path.join(directory, entry.name);
+      try {
+        const stat = fs.lstatSync(full);
+        if (stat.isSymbolicLink()) continue;
+        if (stat.isDirectory()) {
+          const nested = removeTreeContents(full);
+          try { fs.rmdirSync(full); } catch (_) {}
+          removed += nested.removed;
+          bytes += nested.bytes;
+        } else if (stat.isFile()) {
+          bytes += stat.size;
+          fs.unlinkSync(full);
+          removed++;
+        }
+      } catch (err) {
+        console.error('[storage-cleanup] skipped', full, err.message);
+      }
+    }
+    return { removed, bytes };
+  }
+
+  app.get('/api/storage', requireAuth, (req, res) => {
+    res.json(getStorageSnapshot());
+  });
+
+  app.post('/api/storage/cleanup', requireAuth, (req, res) => {
+    const input = req.body && typeof req.body === 'object' ? req.body : {};
+    const targets = Array.isArray(input.targets) ? [...new Set(input.targets)] : [];
+    const allowed = new Set(['activity-logs', 'expired-web-sessions', 'temporary-files', 'cache-folders']);
+    if (!targets.length || targets.some(target => !allowed.has(target))) {
+      return res.status(400).json({ error: 'Select one or more supported cleanup items.' });
+    }
+    const result = { removedFiles: 0, removedBytes: 0, cleared: [] };
+
+    if (targets.includes('activity-logs')) {
+      const count = store.clearLogs();
+      result.cleared.push({ target: 'activity-logs', removedFiles: count, removedBytes: 0 });
+      result.removedFiles += count;
+    }
+
+    if (targets.includes('expired-web-sessions')) {
+      let removed = 0;
+      let bytes = 0;
+      let names = [];
+      try { names = fs.readdirSync(SESSION_DIR); } catch (_) {}
+      for (const name of names) {
+        if (!/^[a-f0-9]{64}\.json$/i.test(name)) continue;
+        const file = path.join(SESSION_DIR, name);
+        try {
+          const stat = fs.lstatSync(file);
+          if (!stat.isFile() || stat.isSymbolicLink()) continue;
+          const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+          if (Number.isFinite(record.expiresAt) && record.expiresAt <= Date.now()) {
+            fs.unlinkSync(file);
+            removed++;
+            bytes += stat.size;
+          }
+        } catch (_) { /* Keep malformed records; never guess whether a session is active. */ }
+      }
+      result.cleared.push({ target: 'expired-web-sessions', removedFiles: removed, removedBytes: bytes });
+      result.removedFiles += removed;
+      result.removedBytes += bytes;
+    }
+
+    if (targets.includes('temporary-files')) {
+      let removed = 0;
+      let bytes = 0;
+      const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+      const excluded = [authRoot, path.resolve(UPLOAD_DIR), path.resolve(SESSION_DIR)];
+      function cleanOldTemps(directory, depth = 0) {
+        if (depth > 12) return;
+        let entries = [];
+        try { entries = fs.readdirSync(directory, { withFileTypes: true }); } catch (_) { return; }
+        for (const entry of entries) {
+          const full = path.resolve(directory, entry.name);
+          if (excluded.some(parent => full === parent || full.startsWith(parent + path.sep))) continue;
+          try {
+            const stat = fs.lstatSync(full);
+            if (stat.isSymbolicLink()) continue;
+            if (stat.isDirectory()) cleanOldTemps(full, depth + 1);
+            else if (stat.isFile() && entry.name.endsWith('.tmp') && stat.mtimeMs < cutoff) {
+              bytes += stat.size;
+              fs.unlinkSync(full);
+              removed++;
+            }
+          } catch (_) {}
+        }
+      }
+      cleanOldTemps(storageRoot);
+      result.cleared.push({ target: 'temporary-files', removedFiles: removed, removedBytes: bytes });
+      result.removedFiles += removed;
+      result.removedBytes += bytes;
+    }
+
+    if (targets.includes('cache-folders')) {
+      let removed = 0;
+      let bytes = 0;
+      for (const name of ['cache', 'tmp', 'temp']) {
+        const directory = path.join(storageRoot, name);
+        try {
+          const stat = fs.lstatSync(directory);
+          if (!stat.isDirectory() || stat.isSymbolicLink()) continue;
+          const cleaned = removeTreeContents(directory);
+          removed += cleaned.removed;
+          bytes += cleaned.bytes;
+        } catch (_) {}
+      }
+      result.cleared.push({ target: 'cache-folders', removedFiles: removed, removedBytes: bytes });
+      result.removedFiles += removed;
+      result.removedBytes += bytes;
+    }
+
+    console.log('[storage-cleanup] owner cleanup:', JSON.stringify(result));
+    result.removedMB = +(result.removedBytes / 1048576).toFixed(2);
+    result.storage = getStorageSnapshot();
+    res.json(result);
+  });
+
   // ---------- Menu picture upload ----------
   app.post('/api/settings/menu-picture', requireAuth,
     express.raw({ type: ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'], limit: '8mb' }),
