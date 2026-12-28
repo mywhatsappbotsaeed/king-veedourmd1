@@ -29,6 +29,49 @@ function recoverSessionIndexFromAuthFiles() {
   return recovered;
 }
 
+function cleanupRedundantAuthBackups() {
+  const authRoot = process.env.AUTH_DIR || path.join(__dirname, 'data', 'auth');
+  if (!fs.existsSync(authRoot)) return { removed: 0, bytes: 0 };
+  let removed = 0;
+  let bytes = 0;
+  function walk(dir, depth = 0) {
+    if (depth > 30) return;
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      try {
+        const stat = fs.lstatSync(full);
+        if (stat.isSymbolicLink()) continue;
+        if (stat.isDirectory()) {
+          walk(full, depth + 1);
+          continue;
+        }
+        // Baileys keeps .bak fallbacks for multi-file auth state. Remove a backup
+        // only when its matching primary JSON file exists and parses successfully.
+        if (!stat.isFile() || !entry.name.endsWith('.json.bak')) continue;
+        const primary = full.slice(0, -4);
+        if (!fs.existsSync(primary) || !fs.statSync(primary).isFile()) continue;
+        try {
+          JSON.parse(fs.readFileSync(primary, 'utf8'));
+          const size = stat.size;
+          fs.unlinkSync(full);
+          removed++;
+          bytes += size;
+        } catch (_) {
+          // Keep the backup whenever the primary cannot be validated or removed.
+        }
+      } catch (err) {
+        console.error('[storage-cleanup] skipped', path.relative(authRoot, full), err.message);
+      }
+    }
+  }
+  walk(authRoot);
+  console.log('[storage-cleanup] removed redundant auth backups:', removed,
+    'files,', +(bytes / 1048576).toFixed(2), 'MB; primary auth JSON files were validated and retained.');
+  return { removed, bytes };
+}
+
 function reportPersistentStorage() {
   const root = process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data';
   const files = [];
@@ -63,6 +106,7 @@ function reportPersistentStorage() {
 
 async function main() {
   reportPersistentStorage();
+  const backupCleanup = cleanupRedundantAuthBackups();
   store.load();
   const recoveredSessions = recoverSessionIndexFromAuthFiles();
   if (recoveredSessions) {
