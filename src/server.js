@@ -618,33 +618,34 @@ function createServer() {
   });
 
   // ---------- Menu picture upload ----------
-  app.post('/api/settings/menu-picture', requireAuth, (req, res) => {
-    const { dataUrl } = req.body || {};
-    if (!dataUrl || typeof dataUrl !== 'string') {
-      return res.status(400).json({ error: 'No image provided' });
+  app.post('/api/settings/menu-picture', requireAuth,
+    express.raw({ type: ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'], limit: '8mb' }),
+    (req, res) => {
+    let buffer;
+    let mime;
+    if (Buffer.isBuffer(req.body) && req.body.length) {
+      buffer = req.body;
+      mime = String(req.headers['content-type'] || '').split(';')[0].toLowerCase();
+    } else {
+      const { dataUrl } = req.body || {};
+      const match = typeof dataUrl === 'string' && /^data:(image\/(?:png|jpeg|jpg|webp));base64,(.+)$/.exec(dataUrl);
+      if (!match) return res.status(400).json({ error: 'No readable image provided. Please choose the image again.' });
+      mime = match[1];
+      const base64 = match[2].replace(/\s/g, '');
+      buffer = Buffer.from(base64, 'base64');
+      if (!buffer.length || buffer.toString('base64').replace(/=+$/, '') !== base64.replace(/=+$/, '')) {
+        return res.status(400).json({ error: 'The uploaded image data is invalid. Please choose the image again.' });
+      }
     }
-    const match = /^data:(image\/(?:png|jpeg|jpg|webp));base64,(.+)$/.exec(dataUrl);
-    if (!match) {
-      return res.status(400).json({ error: 'Unsupported image type. Use PNG, JPEG or WEBP.' });
-    }
-
-    const mime = match[1];
+    if (!buffer.length) return res.status(400).json({ error: 'The selected image is empty.' });
+    if (buffer.length > 8 * 1024 * 1024) return res.status(400).json({ error: 'Image too large (max 8MB)' });
     const ext = ALLOWED_IMAGE_TYPES[mime];
-    const base64 = match[2].replace(/\s/g, '');
-    const buffer = Buffer.from(base64, 'base64');
-    if (!buffer.length || buffer.toString('base64').replace(/=+$/, '') !== base64.replace(/=+$/, '')) {
-      return res.status(400).json({ error: 'The uploaded image data is invalid. Please choose the image again.' });
-    }
-    if (buffer.length > 8 * 1024 * 1024) {
-      return res.status(400).json({ error: 'Image too large (max 8MB)' });
-    }
+    if (!ext) return res.status(400).json({ error: 'Unsupported image type. Use PNG, JPEG or WEBP.' });
 
     const isPng = buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
     const isJpeg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
     const isWebp = buffer.length >= 12 && buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP';
-    if ((mime === 'image/png' && !isPng) ||
-        ((mime === 'image/jpeg' || mime === 'image/jpg') && !isJpeg) ||
-        (mime === 'image/webp' && !isWebp)) {
+    if ((mime === 'image/png' && !isPng) || ((mime === 'image/jpeg' || mime === 'image/jpg') && !isJpeg) || (mime === 'image/webp' && !isWebp)) {
       return res.status(400).json({ error: 'The selected file does not match its image type.' });
     }
 
@@ -654,13 +655,10 @@ function createServer() {
       fs.mkdirSync(UPLOAD_DIR, { recursive: true });
       fs.writeFileSync(temporaryPath, buffer);
       fs.renameSync(temporaryPath, filePath);
-
-      // Keep the previous image until the replacement has been safely written.
       for (const e of new Set(Object.values(ALLOWED_IMAGE_TYPES))) {
         const old = path.join(UPLOAD_DIR, `menu-picture.${e}`);
         if (old !== filePath && fs.existsSync(old)) fs.unlinkSync(old);
       }
-
       const publicUrl = `/uploads/menu-picture.${ext}?v=${Date.now()}`;
       store.updateSettings({ botPicturePath: filePath, botPictureUrl: '' });
       store.log('settings', 'Menu picture uploaded from dashboard');
