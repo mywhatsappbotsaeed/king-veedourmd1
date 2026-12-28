@@ -177,7 +177,7 @@ function register(register) {
       const displayOwnerName = String(globalSettings.ownerName || settings.ownerName || 'BOT OWNER').trim().slice(0, 40);
       text += '\n\n╰┈┈┈〔 ' + displayOwnerName + ' 〕┈┈┈╯';
       text += '\n— ᴅᴇᴠ ⌁ 𝒌𝒊𝒏𝒈 𝒗𝒆𝒆𝒅𝒐𝒖𝒓👑 —';
-      text += '\n\n' + menuFooter;
+      // The command wrapper appends the configured footer once for every reply.
 
       const picturePath = settings.botPicturePath;
       const pictureUrl = settings.botPictureUrl;
