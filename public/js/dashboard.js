@@ -123,7 +123,24 @@ document.getElementById('menuPicUploadBtn')?.addEventListener('click',async()=>{
   if(file.size>8*1024*1024){msg.textContent='Image must be 8MB or smaller.';return;}
   button.disabled=true;msg.textContent='Uploading menu picture…';
   try {
-    const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('Could not read the selected image.'));reader.readAsDataURL(file);});
+    // Use the File bytes API instead of FileReader: Android's document picker
+    // can return files that trigger FileReader errors even though the File is valid.
+    if (typeof file.arrayBuffer !== 'function') {
+      throw new Error('This browser cannot read the selected file. Refresh the panel and try again.');
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!bytes.length) throw new Error('The selected image is empty. Choose it again.');
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+    }
+    const extension = (file.name.split('.').pop() || '').toLowerCase();
+    const mime = /^image\/(png|jpeg|jpg|webp)$/i.test(file.type)
+      ? file.type.toLowerCase()
+      : ({png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'}[extension] || '');
+    if (!mime) throw new Error('Unsupported image. Please choose PNG, JPEG or WEBP.');
+    const dataUrl = 'data:' + mime + ';base64,' + btoa(binary);
     const res=await fetch('/api/settings/menu-picture',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dataUrl})});
     const data=await res.json().catch(()=>({}));
     if(!res.ok)throw new Error(data.error||'Upload failed. Please try again.');
