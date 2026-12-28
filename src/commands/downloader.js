@@ -4,8 +4,9 @@ const { execFile } = require('child_process');
 const ffmpegPath = require('ffmpeg-static');
 const { toMonospace, box } = require('../font');
 
-const YT_DLP_BIN = path.join('/tmp', 'yt-dlp');
-const YT_COOKIES_FILE = path.join('/tmp', 'yt-cookies.txt');
+const DATA_DIR = path.join(__dirname, '..', '..', 'data');
+const YT_DLP_BIN = path.join(DATA_DIR, 'yt-dlp');
+const YT_COOKIES_FILE = path.join(DATA_DIR, 'yt-cookies.txt');
 
 function buildUrl(parts) {
   return parts.join('');
@@ -19,7 +20,41 @@ function sanitizeFileName(name) {
     .slice(0, 80) || 'track';
 }
 
-// 1. Pure Node.js YouTube Search (Finds the exact official song + cover + stats)
+function cleanupTempPrefix(prefix) {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    for (const file of fs.readdirSync(DATA_DIR)) {
+      if (file.startsWith(prefix)) {
+        try { fs.unlinkSync(path.join(DATA_DIR, file)); } catch (_) {}
+      }
+    }
+  } catch (_) {}
+}
+
+// Restores proper multi-line Netscape cookie formatting even if Skyhost/Pterodactyl flattened newlines
+function prepareCookiesFile(rawCookies) {
+  let text = String(rawCookies || '').replace(/\\n/g, '\n').trim();
+  if (!text) return null;
+
+  // If the hosting panel flattened all lines onto 1 line, split before each domain entry
+  const nonCommentLines = text.split('\n').filter((l) => l.trim() && !l.trim().startsWith('#'));
+  if (nonCommentLines.length <= 1) {
+    text = text
+      .replace(/#\s*Netscape HTTP Cookie File/gi, '')
+      .replace(/#\s*https?:\/\/\S+/gi, '')
+      .replace(/#\s*This is a generated file!\s*Do not edit\./gi, '')
+      .replace(/\s+(\.[a-z0-9.-]+\.[a-z]{2,}\s+(?:TRUE|FALSE)\s+\/)/gi, '\n$1')
+      .trim();
+    text = `# Netscape HTTP Cookie File\n${text}`;
+  } else if (!text.startsWith('# Netscape HTTP Cookie File')) {
+    text = `# Netscape HTTP Cookie File\n${text}`;
+  }
+
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(YT_COOKIES_FILE, text + '\n', 'utf8');
+  return YT_COOKIES_FILE;
+}
+
 async function searchYouTubeNode(query) {
   const trimmed = query.trim();
   if (/^https?:\/\//i.test(trimmed)) {
@@ -93,6 +128,7 @@ async function searchYouTubeNode(query) {
 }
 
 async function ensureYtDlp() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
   if (fs.existsSync(YT_DLP_BIN) && fs.statSync(YT_DLP_BIN).size > 1_000_000) {
     return YT_DLP_BIN;
   }
@@ -126,14 +162,16 @@ function execYtDlp(bin, args, timeoutMs = 60000) {
 
 async function downloadViaYtDlp(videoUrl) {
   const bin = await ensureYtDlp();
-  const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-  const outTemplate = path.join('/tmp', `kv_yt_${id}.%(ext)s`);
-  const expectedMp3 = outTemplate.replace('%(ext)s', 'mp3');
+  const prefix = `kv_yt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const outTemplate = path.join(DATA_DIR, `${prefix}.%(ext)s`);
+  const expectedMp3 = path.join(DATA_DIR, `${prefix}.mp3`);
 
   const baseArgs = [
     '--no-check-certificate',
     '--no-playlist',
     '--no-warnings',
+    '--no-cache-dir',
+    '--max-filesize', '25M',
     '--js-runtimes', `node:${process.execPath}`,
     '--extract-audio',
     '--audio-format', 'mp3',
@@ -142,13 +180,12 @@ async function downloadViaYtDlp(videoUrl) {
     '-o', outTemplate
   ];
 
-  if (process.env.YT_COOKIES && process.env.YT_COOKIES.trim()) {
-    fs.writeFileSync(YT_COOKIES_FILE, process.env.YT_COOKIES.trim());
-    baseArgs.unshift(YT_COOKIES_FILE);
+  const cookiePath = prepareCookiesFile(process.env.YT_COOKIES);
+  if (cookiePath) {
+    baseArgs.unshift(cookiePath);
     baseArgs.unshift('--cookies');
   }
 
-  // Try flexible format selectors so yt-dlp never fails with "Requested format is not available"
   const formatAttempts = [
     ['-f', 'ba/b', videoUrl],
     ['-f', 'best[ext=mp4]/best/worst', videoUrl],
@@ -166,13 +203,12 @@ async function downloadViaYtDlp(videoUrl) {
         }
       } catch (err) {
         lastErr = err;
+        cleanupTempPrefix(prefix);
       }
     }
     throw lastErr || new Error('MP3 conversion failed');
   } finally {
-    try {
-      if (fs.existsSync(expectedMp3)) fs.unlinkSync(expectedMp3);
-    } catch (_) {}
+    cleanupTempPrefix(prefix);
   }
 }
 
