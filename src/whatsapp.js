@@ -33,6 +33,11 @@ try {
     for (const [k, v] of Object.entries(saved)) msgCache.set(k, v);
   }
 } catch (_) {}
+// This cache is only a convenience for quoted-message retrieval; keep it small and
+// rewrite it on startup so old oversized cache files are compacted without touching auth.
+if (msgCache.size > 100) {
+  while (msgCache.size > 100) msgCache.delete(msgCache.keys().next().value);
+}
 
 function saveVvCache() {
   try {
@@ -41,15 +46,22 @@ function saveVvCache() {
   } catch (_) {}
 }
 
+let cacheSaveTimer = null;
+function scheduleVvCacheSave() {
+  if (cacheSaveTimer) clearTimeout(cacheSaveTimer);
+  cacheSaveTimer = setTimeout(() => { cacheSaveTimer = null; saveVvCache(); }, 3000);
+  cacheSaveTimer.unref?.();
+}
+
 function cacheMessage(m) {
   if (!m?.key?.id || !m?.message) return;
   const existing = msgCache.get(m.key.id);
   msgCache.set(m.key.id, existing ? { ...existing, ...m, message: m.message } : m);
-  if (msgCache.size > 500) {
+  if (msgCache.size > 100) {
     const oldestKey = msgCache.keys().next().value;
     msgCache.delete(oldestKey);
   }
-  saveVvCache();
+  scheduleVvCacheSave();
 }
 
 function authDirFor(sessionId) {
