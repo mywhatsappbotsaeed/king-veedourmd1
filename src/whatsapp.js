@@ -88,7 +88,9 @@ function getRuntime(sessionId) {
       credsSavePromise: Promise.resolve(),
       pairingPromise: null,
       pairingCodeIssued: false,
-      useDesktopFallback: false
+      useDesktopFallback: false,
+      alwaysOnline: false,
+      alwaysOnlineTimer: null
     });
   }
   return runtime.get(sessionId);
@@ -161,8 +163,13 @@ async function startSession(sessionId) {
       const phoneNumber = sock.user?.id?.split(':')[0] || sock.user?.id || null;
       store.updateSession(sessionId, { phoneNumber, connectedAt: Date.now() });
       store.log('whatsapp', `Session ${sessionId} connected as ${sock.user?.id || 'unknown'} (${JSON.stringify(browserPreset)})`);
+      if (store.getSessionSettings(sessionId).alwaysOnline) {
+        setAlwaysOnline(sessionId, true).catch((err) => store.log('whatsapp', 'Always-online presence refresh failed: ' + err.message));
+      }
     } else if (connection === 'close') {
       rt.transportReady = false;
+      if (rt.alwaysOnlineTimer) clearInterval(rt.alwaysOnlineTimer);
+      rt.alwaysOnlineTimer = null;
       const statusCode = lastDisconnect?.error?.output?.statusCode;
       const loggedOut = statusCode === DisconnectReason.loggedOut;
 
@@ -335,11 +342,38 @@ function getSocket(sessionId) {
   return rt?.state === 'CONNECTED' ? rt.sock : null;
 }
 
+// Keep the connected WhatsApp account's own presence available; this does not
+// change or impersonate the online status of any other WhatsApp user.
+async function setAlwaysOnline(sessionId, enabled) {
+  const rt = getRuntime(sessionId);
+  rt.alwaysOnline = !!enabled;
+  if (rt.alwaysOnlineTimer) clearInterval(rt.alwaysOnlineTimer);
+  rt.alwaysOnlineTimer = null;
+  const sock = rt.sock;
+  if (!enabled) {
+    if (sock && rt.state === 'CONNECTED') {
+      await sock.sendPresenceUpdate('unavailable').catch((err) => store.log('whatsapp', 'Could not set unavailable presence: ' + err.message));
+    }
+    return true;
+  }
+  if (!sock || rt.state !== 'CONNECTED') return false;
+  await sock.sendPresenceUpdate('available');
+  const publish = () => {
+    if (rt.sock !== sock || rt.state !== 'CONNECTED' || !rt.alwaysOnline) return;
+    sock.sendPresenceUpdate('available').catch((err) => store.log('whatsapp', 'Always-online presence update failed: ' + err.message));
+  };
+  rt.alwaysOnlineTimer = setInterval(publish, 25000);
+  rt.alwaysOnlineTimer.unref?.();
+  return true;
+}
+
 async function logoutSession(sessionId) {
   const rt = getRuntime(sessionId);
   rt.stopping = true;
   if (rt.reconnectTimer) clearTimeout(rt.reconnectTimer);
   rt.reconnectTimer = null;
+  if (rt.alwaysOnlineTimer) clearInterval(rt.alwaysOnlineTimer);
+  rt.alwaysOnlineTimer = null;
   const sock = rt.sock;
   if (sock) {
     try {
@@ -362,6 +396,7 @@ function removeSession(sessionId) {
   if (rt) {
     rt.stopping = true;
     if (rt.reconnectTimer) clearTimeout(rt.reconnectTimer);
+    if (rt.alwaysOnlineTimer) clearInterval(rt.alwaysOnlineTimer);
     try { rt.sock?.end?.(new Error('Session removed')); } catch (_) {}
   }
   runtime.delete(sessionId);
@@ -392,6 +427,7 @@ module.exports = {
   getStatus,
   listSessionsWithStatus,
   getSocket,
+  setAlwaysOnline,
   logoutSession,
   removeSession,
   restoreExistingSessions

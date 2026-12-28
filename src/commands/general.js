@@ -193,6 +193,33 @@ function register(register) {
     }
   });
 
+  register('alwaysonline', {
+    category: 'OWNER',
+    description: 'Keep this bot WhatsApp account showing online (owner only)',
+    handler: async (sock, msg, args) => {
+      if (!isOwner(msg, sock)) {
+        return sock.sendMessage(msg.key.remoteJid, { text: box('DENIED', [toMonospace('OWNER ONLY')]) }, { quoted: msg });
+      }
+      const value = String(args[0] || '').toLowerCase();
+      const current = !!store.getSessionSettings(sock.sessionId).alwaysOnline;
+      if (!['on', 'off'].includes(value)) {
+        return sock.sendMessage(msg.key.remoteJid, { text: box('ALWAYS ONLINE', [
+          'Status: ' + (current ? '🟢 ON' : '🔴 OFF'),
+          'Usage: .alwaysonline on|off',
+          'This changes presence for this bot WhatsApp account only, not for people using the bot.'
+        ]) }, { quoted: msg });
+      }
+      const enabled = value === 'on';
+      store.updateSessionSettings(sock.sessionId, { alwaysOnline: enabled });
+      const { setAlwaysOnline } = require('../whatsapp');
+      const active = await setAlwaysOnline(sock.sessionId, enabled);
+      return sock.sendMessage(msg.key.remoteJid, { text: box('ALWAYS ONLINE', [
+        enabled ? (active ? '🟢 Always-online presence enabled for this bot account.' : '🟡 Enabled. It will activate when this WhatsApp account reconnects.') : '🔴 Always-online presence disabled for this bot account.',
+        'Only the bot WhatsApp account presence is affected.'
+      ]) }, { quoted: msg });
+    }
+  });
+
   register('bugprotection', {
     category: 'OWNER',
     description: 'Automatically remove suspicious crash messages and block their sender (owner only)',

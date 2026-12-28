@@ -53,7 +53,7 @@ function listCommands() {
 function commandEmoji(name, category) {
   const exact = {
     ping:'🏓', alive:'💚', runtime:'⏱️', owner:'👑', prefix:'🔣', setprefix:'✅',
-    menu:'📜', help:'❔', autoreply:'💬', autoreact:'✨', autoread:'👀', autotyping:'⌨️',
+    menu:'📜', help:'❔', alwaysonline:'🟢', autoreply:'💬', autoreact:'✨', autoread:'👀', autotyping:'⌨️',
     mode:'🌐', maintenance:'🛠️', warn:'⚠️', warnings:'📋', clearwarnings:'🧹',
     ban:'⛔', unban:'🔓', promote:'⬆️', demote:'⬇️', tagall:'📢', hidetag:'📣',
     antilink:'🔗', sticker:'🎨', play:'🎵', song:'🎶', meme:'😂', weather:'🌤️',
