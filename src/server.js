@@ -31,7 +31,14 @@ class FileSessionStore extends session.Store {
     super();
     this.directory = directory;
     fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
-    this.cleanupTimer = setInterval(() => this.cleanup().catch(() => {}), 60 * 60 * 1000);
+    // Reclaim expired dashboard-session files immediately on boot. This directory
+    // is separate from WhatsApp auth, so cleanup never touches pairing credentials.
+    this.cleanup().then((result) => {
+      if (result.removed) console.log('[web-session-cleanup] removed', result.removed, 'expired/corrupt files');
+    }).catch((err) => console.error('[web-session-cleanup] startup cleanup failed:', err.message));
+    this.cleanupTimer = setInterval(() => this.cleanup().catch((err) => {
+      console.error('[web-session-cleanup] periodic cleanup failed:', err.message);
+    }), 60 * 60 * 1000);
     this.cleanupTimer.unref?.();
   }
 
@@ -78,15 +85,31 @@ class FileSessionStore extends session.Store {
 
   async cleanup() {
     const names = await fs.promises.readdir(this.directory).catch(() => []);
-    await Promise.all(names.filter(name => name.endsWith('.json')).map(async name => {
-      const file = path.join(this.directory, name);
-      try {
-        const record = JSON.parse(await fs.promises.readFile(file, 'utf8'));
-        if (!record.expiresAt || record.expiresAt <= Date.now()) await fs.promises.unlink(file);
-      } catch (_) {
-        await fs.promises.unlink(file).catch(() => {});
-      }
-    }));
+    let removed = 0;
+    // Process bounded batches so a large backlog cannot create 100k concurrent
+    // reads/promises and exhaust memory during recovery.
+    const candidates = names.filter(name => name.endsWith('.json'));
+    for (let i = 0; i < candidates.length; i += 250) {
+      const batch = candidates.slice(i, i + 250);
+      const results = await Promise.all(batch.map(async name => {
+        const file = path.join(this.directory, name);
+        try {
+          const record = JSON.parse(await fs.promises.readFile(file, 'utf8'));
+          if (!record.expiresAt || record.expiresAt <= Date.now()) {
+            await fs.promises.unlink(file);
+            return 1;
+          }
+        } catch (_) {
+          // Corrupt dashboard cookie records are disposable; WhatsApp auth is
+          // stored elsewhere and is deliberately never considered here.
+          await fs.promises.unlink(file).catch(() => {});
+          return 1;
+        }
+        return 0;
+      }));
+      removed += results.reduce((sum, value) => sum + value, 0);
+    }
+    return { removed, scanned: candidates.length };
   }
 }
 function consumePublicLimit(key, limit, windowMs) {
