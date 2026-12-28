@@ -118,7 +118,34 @@ function renderMenuPicturePreview(){
   const url=currentSettings.botPictureUrl||'';
   if(url){img.src=url;img.style.display='block';}else{img.removeAttribute('src');img.style.display='none';}
 }
-document.getElementById('menuPicUploadBtn')?.addEventListener('click',async()=>{
+function uploadMenuPictureFile(file,mime){
+  return new Promise((resolve,reject)=>{
+    const xhr=new XMLHttpRequest();
+    xhr.open('POST','/api/settings/menu-picture',true);
+    xhr.withCredentials=true;
+    xhr.timeout=60000;
+    xhr.setRequestHeader('Content-Type',mime);
+    xhr.upload.onprogress=(event)=>{
+      if(event.lengthComputable){
+        const percent=Math.round(event.loaded/event.total*100);
+        const msg=document.getElementById('menuPicMsg');
+        if(msg)msg.textContent='Uploading menu picture… '+percent+'%';
+      }
+    };
+    xhr.onload=()=>{
+      let data={};
+      try{data=JSON.parse(xhr.responseText||'{}');}catch(_){}
+      if(xhr.status>=200&&xhr.status<300)resolve(data);
+      else reject(new Error(data.error||('Upload failed (HTTP '+xhr.status+').')));
+    };
+    xhr.onerror=()=>reject(new Error('Network connection interrupted before the image reached the server. Reopen the dashboard and try once more.'));
+    xhr.ontimeout=()=>reject(new Error('Upload timed out. Check your connection and try again.'));
+    xhr.onabort=()=>reject(new Error('Upload was cancelled.'));
+    xhr.send(file);
+  });
+}
+document.getElementById('menuPicUploadBtn')?.addEventListener('click',async(event)=>{
+  event.preventDefault();
   const file=document.getElementById('menuPicFile').files[0];const msg=document.getElementById('menuPicMsg');
   const button=document.getElementById('menuPicUploadBtn');
   if(!file){msg.textContent='Choose an image first.';return;}
@@ -128,17 +155,15 @@ document.getElementById('menuPicUploadBtn')?.addEventListener('click',async()=>{
   if(!mime){msg.textContent='Unsupported image. Please choose PNG, JPEG or WEBP.';return;}
   button.disabled=true;msg.textContent='Uploading menu picture…';
   try {
-    // Send the browser File directly. Do not read it into JS memory: Android
-    // document-provider URIs can reject arrayBuffer()/FileReader access.
-    const res=await fetch('/api/settings/menu-picture',{method:'POST',headers:{'Content-Type':mime},body:file});
-    const data=await res.json().catch(()=>({}));
-    if(!res.ok)throw new Error(data.error||'Upload failed. Please try again.');
+    // XHR sends the selected File as raw bytes, preserves the dashboard session
+    // cookie, and reports upload progress on mobile browsers more reliably.
+    const data=await uploadMenuPictureFile(file,mime);
     currentSettings.botPictureUrl=data.previewUrl||'';
     renderMenuPicturePreview();
     msg.textContent='Menu picture uploaded successfully ✓';
     document.getElementById('menuPicFile').value='';
   } catch(error) {
-    msg.textContent=error.message||'Upload failed. Please try selecting a copy saved on this device.';
+    msg.textContent=error.message||'Upload failed. Please try selecting the image again.';
   } finally { button.disabled=false; }
 });
 document.getElementById('menuPicRemoveBtn')?.addEventListener('click',async()=>{
