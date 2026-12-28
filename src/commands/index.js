@@ -21,6 +21,24 @@ function register(name, meta) {
 
 [general, group, media, downloader, extended, groupExtra, groupTools, mediaExtra].forEach((mod) => mod.register(register));
 
+function getCustomFooter(sessionId) {
+  const globalSettings = store.getState().settings || {};
+  const sessionSettings = store.getSessionSettings(sessionId);
+  const template = String(globalSettings.menuFooter || '').trim();
+  if (!template) return '';
+  return template
+    .replace(/\{botName\}/gi, String(globalSettings.botName || sessionSettings.botName || 'KING VEEDOUR MD'))
+    .replace(/\{ownerName\}/gi, String(globalSettings.ownerName || sessionSettings.ownerName || ''))
+    .replace(/\{prefix\}/gi, String(sessionSettings.prefix || globalSettings.prefix || '.'));
+}
+
+function appendCustomFooter(value, sessionId) {
+  const text = String(value ?? '');
+  const footer = getCustomFooter(sessionId);
+  if (!footer || text.includes(footer)) return text;
+  return text.replace(/\s*$/, '') + '\n\n' + footer;
+}
+
 function listCommands() {
   return Array.from(registry.entries()).map(([name, meta]) => ({
     name,
@@ -270,9 +288,6 @@ async function handleMessage(sock, msg, sessionId) {
             if (payload && typeof payload === 'object' && !payload.react) {
               sentAnyReply = true;
               const next = { ...payload };
-              const botSettings = store.getSessionSettings(sessionId || sock.sessionId);
-              const botLabel = botSettings.botName || 'KING VEEDOUR MD';
-              const signature = '\n\n🤖 ' + toMonospace(botLabel) + ' • .' + toMonospace(cmdName);
               const enrich = value => {
                 let out = formatText(value);
                 if (out.startsWith('╭┈〔')) {
@@ -282,10 +297,7 @@ async function handleMessage(sock, msg, sessionId) {
                 } else if (!out.startsWith(reaction)) {
                   out = reaction + ' ' + out;
                 }
-                // Keep the existing King Veedour box/font; do not append
-                // technical command metadata to user-facing replies.
-                if (!out.includes('🤖 ' + toMonospace(botLabel) + ' • .' + toMonospace(cmdName))) out += signature;
-                return out;
+                return appendCustomFooter(out, sessionId || sock.sessionId);
               };
               if (typeof next.text === 'string') {
                 sentTextReply = true;
@@ -306,14 +318,13 @@ async function handleMessage(sock, msg, sessionId) {
     });
     await meta.handler(commandSock, msg, args, argText);
     if (sentAnyReply && !sentTextReply) {
-      const botSettings = store.getSessionSettings(sessionId || sock.sessionId);
-      const botLabel = botSettings.botName || 'KING VEEDOUR MD';
       const lines = [
         '✅ Your requested media or file was generated and sent successfully.',
         '📌 Check the attachment above.'
       ];
+      const completionText = reaction + ' ' + box('COMPLETE', lines);
       await sock.sendMessage(msg.key.remoteJid, {
-        text: reaction + ' ' + box('COMPLETE', lines) + '\n\n🤖 ' + toMonospace(botLabel) + ' • .' + toMonospace(cmdName)
+        text: appendCustomFooter(completionText, sessionId || sock.sessionId)
       }, { quoted: msg });
     }
     if (!owner && cooldownMs > 0) commandCooldowns.set(cooldownKey, Date.now() + cooldownMs);
