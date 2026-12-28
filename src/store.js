@@ -75,6 +75,7 @@ function updateSessionSettings(id, patch) {
   state.sessionSettings[id] = { ...getSessionSettings(id), ...patch }; save(); return getSessionSettings(id);
 }
 function log(type, message) { state.logs.unshift({ time: Date.now(), type, message: String(message).slice(0, 1000) }); if (state.logs.length > 200) state.logs.length = 200; save(); }
+function clearLogs() { const count = Array.isArray(state.logs) ? state.logs.length : 0; state.logs = []; save(); return count; }
 function incCommandCount(name, user) { state.stats.commandsExecuted += 1; if (name) state.stats.commandStats[name] = (state.stats.commandStats[name] || 0) + 1; if (user) state.stats.userStats[user] = (state.stats.userStats[user] || 0) + 1; save(); }
 function setCommandEnabled(name, enabled) { state.commands[name] = { ...(state.commands[name] || {}), enabled }; save(); }
 function isCommandEnabled(name) { const c = state.commands[name]; return !c || c.enabled !== false; }
@@ -129,4 +130,4 @@ function removeScheduledJob(id) { state.scheduledJobs = (state.scheduledJobs || 
 function removeScheduledJobsForSession(sessionId) { state.scheduledJobs = (state.scheduledJobs || []).filter(job => job.sessionId !== sessionId); save(); }
 function backup() { return JSON.stringify({ ...state, secrets: {} }, null, 2); }
 function restore(json) { const parsed = JSON.parse(json); const existingSecrets = state.secrets || {}; state = { ...defaultState(), ...parsed, secrets: existingSecrets }; state.stats = { ...defaultState().stats, ...(parsed.stats || {}) }; state.stats.commandStats = state.stats.commandStats || {}; state.stats.userStats = state.stats.userStats || {}; state.sessionSettings = parsed.sessionSettings || {}; state.scheduledJobs = Array.isArray(parsed.scheduledJobs) ? parsed.scheduledJobs : []; save(); }
-module.exports = { load, save, getState, updateSettings, getSessionSettings, updateSessionSettings, log, incCommandCount, setCommandEnabled, isCommandEnabled, getUserProfile, updateUserProfile, getCommandPolicy, updateCommandPolicy, setSecret, getSecret, deleteSecret, addSession, updateSession, removeSession, listSessions, addScheduledJob, removeScheduledJob, removeScheduledJobsForSession, backup, restore };
+module.exports = { load, save, getState, updateSettings, getSessionSettings, updateSessionSettings, log, incCommandCount, setCommandEnabled, isCommandEnabled, getUserProfile, updateUserProfile, getCommandPolicy, updateCommandPolicy, setSecret, getSecret, deleteSecret, addSession, updateSession, removeSession, listSessions, addScheduledJob, removeScheduledJob, removeScheduledJobsForSession, clearLogs, backup, restore };
