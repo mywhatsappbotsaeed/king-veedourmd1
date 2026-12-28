@@ -174,6 +174,9 @@ function register(register) {
       const menuFooter = footerTemplate
         .replace(/\{botName\}/gi, displayBotName)
         .replace(/\{prefix\}/gi, String(settings.prefix || '.'));
+      const displayOwnerName = String(globalSettings.ownerName || settings.ownerName || 'BOT OWNER').trim().slice(0, 40);
+      text += '\n\n╰┈┈┈〔 ' + displayOwnerName + ' 〕┈┈┈╯';
+      text += '\n— ᴅᴇᴠ ⌁ 𝒌𝒊𝒏𝒈 𝒗𝒆𝒆𝒅𝒐𝒖𝒓👑 —';
       text += '\n\n' + menuFooter;
 
       const picturePath = settings.botPicturePath;
