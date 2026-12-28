@@ -39,6 +39,11 @@ function load() {
       state.secrets = parsed.secrets || {};
       state.commandPolicies = parsed.commandPolicies || {};
       state.scheduledJobs = Array.isArray(parsed.scheduledJobs) ? parsed.scheduledJobs : [];
+      // Keep the persistent dashboard log history bounded to prevent unbounded disk growth.
+      if (Array.isArray(state.logs) && state.logs.length > 200) {
+        state.logs.length = 200;
+        save();
+      }
       // Migrate old global automation values into each existing session once.
       for (const id of Object.keys(state.sessions || {})) {
         if (!state.sessionSettings[id]) state.sessionSettings[id] = { ...defaultSettings(), ...Object.fromEntries(Object.keys(defaultSettings()).filter(k => parsed.settings && parsed.settings[k] !== undefined).map(k => [k, parsed.settings[k]])) };
