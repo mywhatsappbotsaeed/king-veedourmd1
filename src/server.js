@@ -679,9 +679,16 @@ function createServer() {
     let removed = 0;
     let bytes = 0;
     let entries = [];
+    const protectedPaths = [
+      authRoot,
+      path.resolve(UPLOAD_DIR),
+      path.resolve(SESSION_DIR),
+      path.resolve(process.env.DB_FILE || path.join(storageRoot, 'store.json'))
+    ];
     try { entries = fs.readdirSync(directory, { withFileTypes: true }); } catch (_) { return { removed, bytes }; }
     for (const entry of entries) {
-      const full = path.join(directory, entry.name);
+      const full = path.resolve(directory, entry.name);
+      if (protectedPaths.some(parent => full === parent || full.startsWith(parent + path.sep))) continue;
       try {
         const stat = fs.lstatSync(full);
         if (stat.isSymbolicLink()) continue;
