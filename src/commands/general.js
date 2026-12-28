@@ -174,7 +174,7 @@ function register(register) {
       const menuFooter = footerTemplate
         .replace(/\{botName\}/gi, displayBotName)
         .replace(/\{prefix\}/gi, String(settings.prefix || '.'));
-      text += '\\n\\n' + menuFooter;
+      text += '\n\n' + menuFooter;
 
       const picturePath = settings.botPicturePath;
       const pictureUrl = settings.botPictureUrl;
