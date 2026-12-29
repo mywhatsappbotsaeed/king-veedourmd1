@@ -66,7 +66,7 @@ function fakeWorker({ id, totalSessions, maxSessions, acceptNewSessions = false 
   });
 }
 
-test('master distributes pairing to the least-loaded worker and proxies that worker session', async () => {
+test('master distributes pairing to the least-loaded worker and proxies that worker session', { timeout: 15000 }, async () => {
   const worker2 = fakeWorker({ id: 'server-2', totalSessions: 1, maxSessions: 1 });
   const worker3 = fakeWorker({ id: 'server-3', totalSessions: 0, maxSessions: 10, acceptNewSessions: true });
   const worker2Url = await listen(worker2);
@@ -99,7 +99,7 @@ test('master distributes pairing to the least-loaded worker and proxies that wor
   }
 });
 
-test('private workers expose only the healthcheck without a cluster token', async () => {
+test('private workers expose only the healthcheck without a cluster token', { timeout: 15000 }, async () => {
   const previousRole = process.env.CLUSTER_ROLE;
   const previousServerId = process.env.SERVER_ID;
   process.env.CLUSTER_ROLE = 'worker';
