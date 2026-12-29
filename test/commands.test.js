@@ -103,6 +103,7 @@ test('all 24 original King Veedour commands remain registered', () => {
 
 test('user bans, command roles and cooldown policies are enforced', async () => {
   const store = require('../src/store');
+  const { toMonospace } = require('../src/font');
   const { handleMessage } = require('../src/commands');
   const { isOwner } = require('../src/commands/general');
   const sessionId = 'policytest1';
