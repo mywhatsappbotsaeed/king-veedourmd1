@@ -268,9 +268,8 @@ function createServer() {
         lastError = err;
       }
     }
-    return res.status(503).json({
-      error: lastError ? 'All configured WhatsApp workers are unavailable. Please try again shortly.' : 'The requested WhatsApp session was not found on any worker.'
-    });
+    if (!lastError) return res.status(404).json({ error: 'WhatsApp session not found on any worker.' });
+    return res.status(503).json({ error: 'All configured WhatsApp workers are unavailable. Please try again shortly.' });
   }
 
   // A worker has no public dashboard: every request, including static files,
