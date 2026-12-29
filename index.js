@@ -114,6 +114,17 @@ async function main() {
   }
   store.log('server', 'Server starting up');
 
+  // Server 3 can run the private S3 media API alongside its WhatsApp worker.
+  // Server 1 and Server 2 do not start this listener unless S3 credentials exist.
+  const hasMediaStorageConfig = [
+    'MEDIA_S3_ENDPOINT', 'MEDIA_S3_BUCKET',
+    'MEDIA_S3_ACCESS_KEY_ID', 'MEDIA_S3_SECRET_ACCESS_KEY'
+  ].some(name => Boolean(process.env[name]));
+  if (hasMediaStorageConfig) {
+    const { startMediaServer } = require('./media-server');
+    startMediaServer(Number(process.env.MEDIA_PORT || 3001));
+  }
+
   await wa.restoreExistingSessions();
   store.log('whatsapp', `Restored ${store.listSessions().length} existing WhatsApp session(s)`);
   require('./src/scheduler').start();
