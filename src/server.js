@@ -1340,13 +1340,31 @@ function createServer() {
     }
   });
 
-  app.get('/api/health', (req, res) => {
+  app.get('/api/health', async (req, res) => {
     const sessions = wa.listSessionsWithStatus();
+    let mediaStorage = null;
+    if (process.env.MEDIA_S3_ENDPOINT) {
+      try {
+        const mediaPort = Number(process.env.MEDIA_PORT || 3001);
+        const mediaHealth = await fetch('http://127.0.0.1:' + mediaPort + '/api/health', {
+          signal: AbortSignal.timeout(1500)
+        });
+        if (mediaHealth.ok) {
+          const media = await mediaHealth.json();
+          mediaStorage = media.service === 'media-storage' && media.storageConfigured === true;
+        } else {
+          mediaStorage = false;
+        }
+      } catch (_) {
+        mediaStorage = false;
+      }
+    }
     res.json({
       ok: true,
       time: Date.now(),
       sessions: sessions.length,
-      connected: sessions.filter((s) => s.state === 'CONNECTED').length
+      connected: sessions.filter((s) => s.state === 'CONNECTED').length,
+      mediaStorage
     });
   });
 
