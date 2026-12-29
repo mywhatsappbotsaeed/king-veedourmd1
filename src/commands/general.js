@@ -14,11 +14,17 @@ function isOwner(msg, sock) {
 }
 
 function fmtDuration(ms) {
-  const s = Math.floor(ms / 1000);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  return `${h}h ${m}m ${sec}s`;
+  const totalSeconds = Math.max(0, Math.floor(Number(ms) / 1000) || 0);
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const parts = [];
+  if (days) parts.push(`${days}D`);
+  if (hours || days) parts.push(`${hours}H`);
+  if (minutes) parts.push(`${minutes}M`);
+  parts.push(`${seconds}s`);
+  return parts.join(' ');
 }
 
 function register(register) {
