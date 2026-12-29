@@ -178,8 +178,8 @@ function createServer() {
   app.set('trust proxy', process.env.TRUST_PROXY === 'false' ? false : 1);
   app.use(express.json({ limit: '12mb' }));
 
-  // Server 1 is the control plane. Server 2 runs the same bot privately and
-  // accepts API traffic only from Server 1 using the shared cluster token.
+  // Server 1 is the control plane. Servers 2 and 3 run private WhatsApp workers
+  // and accept API traffic only from Server 1 using the shared cluster token.
   const clusterRole = process.env.CLUSTER_ROLE === 'worker' ? 'worker' : 'master';
   const workerConfigs = [
     {
@@ -222,10 +222,6 @@ function createServer() {
       body,
       signal: AbortSignal.timeout(15000)
     });
-  }
-
-  async function requestWorker(req, targetPath = req.originalUrl) {
-    return requestWorkerAt(workerConfigs[0].url, req, targetPath);
   }
 
   async function syncWorkerConfig(targets = workerConfigs) {
@@ -473,7 +469,7 @@ function createServer() {
       }
     }
 
-    return res.status(429).json({ error: 'All three WhatsApp servers have reached their session capacity or are currently unavailable. Please try again later.' });
+    return res.status(429).json({ error: 'All available WhatsApp servers have reached their session capacity or are currently unavailable. Please try again later.' });
   });
 
   app.post('/api/sessions/:id/pair', async (req, res) => {
