@@ -210,8 +210,32 @@ function createServer() {
     });
   }
 
+  async function syncWorkerConfig() {
+    if (clusterRole !== 'master' || !workerUrl) return;
+    const state = store.getState();
+    const settings = { ...state.settings };
+    delete settings.botPicturePath;
+    const response = await fetch(workerUrl + '/api/cluster/sync', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + clusterToken,
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify({
+        settings,
+        commands: state.commands || {},
+        commandPolicies: state.commandPolicies || {},
+        users: state.users || {},
+        groups: state.groups || {}
+      }),
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!response.ok) throw new Error('Server 2 configuration sync failed (' + response.status + ').');
+  }
+
   async function proxyWorkerRequest(req, res, targetPath = req.originalUrl) {
     try {
+      if (req.method === 'POST' && req.path === '/api/sessions') await syncWorkerConfig();
       const upstream = await requestWorker(req, targetPath);
       const payload = Buffer.from(await upstream.arrayBuffer());
       res.status(upstream.status);
@@ -259,6 +283,35 @@ function createServer() {
 
   // Dashboard is intentionally open without a password, as requested by the owner.
   const requireAuth = (req, res, next) => next();
+
+  // Keep Server 2's bot behavior aligned with the central dashboard without
+  // copying WhatsApp auth files, session records, or encrypted secrets.
+  app.post('/api/cluster/sync', (req, res) => {
+    if (clusterRole !== 'worker') return res.status(404).json({ error: 'Not found.' });
+    const input = req.body && typeof req.body === 'object' ? req.body : {};
+    const state = store.getState();
+    if (input.settings && typeof input.settings === 'object' && !Array.isArray(input.settings)) {
+      store.updateSettings(input.settings);
+    }
+    if (input.commands && typeof input.commands === 'object' && !Array.isArray(input.commands)) state.commands = input.commands;
+    if (input.commandPolicies && typeof input.commandPolicies === 'object' && !Array.isArray(input.commandPolicies)) state.commandPolicies = input.commandPolicies;
+    if (input.users && typeof input.users === 'object' && !Array.isArray(input.users)) state.users = input.users;
+    if (input.groups && typeof input.groups === 'object' && !Array.isArray(input.groups)) state.groups = input.groups;
+    store.save();
+    res.json({ ok: true });
+  });
+
+  // Mirror central dashboard configuration changes to Server 2 after the
+  // master has saved them. WhatsApp sessions and auth remain server-local.
+  app.use((req, res, next) => {
+    const syncPath = /^\/api\/(?:settings|admin\/security|admin\/integrations|commands\/[^/]+\/(?:toggle|policy))$/.test(req.path);
+    if (clusterRole === 'master' && workerUrl && req.method === 'POST' && syncPath) {
+      res.once('finish', () => {
+        if (res.statusCode < 400) syncWorkerConfig().catch(err => store.log('cluster', 'Server 2 settings sync failed: ' + err.message));
+      });
+    }
+    next();
+  });
 
   // ---------- Auth ----------
   app.post('/api/login', (req, res) => {
