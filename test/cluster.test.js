@@ -96,3 +96,23 @@ test('master distributes pairing to the least-loaded worker and proxies that wor
     await close(worker3);
   }
 });
+
+test('private workers expose only the healthcheck without a cluster token', async () => {
+  const previousRole = process.env.CLUSTER_ROLE;
+  const previousServerId = process.env.SERVER_ID;
+  process.env.CLUSTER_ROLE = 'worker';
+  process.env.SERVER_ID = 'server-3';
+  const workerServer = createServer();
+  const workerUrl = await listen(workerServer);
+  try {
+    const health = await fetch(workerUrl + '/api/health');
+    assert.equal(health.status, 200);
+    const privateManagement = await fetch(workerUrl + '/api/cluster/management');
+    assert.equal(privateManagement.status, 404);
+  } finally {
+    await close(workerServer);
+    process.env.CLUSTER_ROLE = previousRole;
+    if (previousServerId === undefined) delete process.env.SERVER_ID;
+    else process.env.SERVER_ID = previousServerId;
+  }
+});
