@@ -289,8 +289,20 @@ function createServer() {
     if (clusterRole !== 'master') return next();
     const match = /^\/api\/sessions\/([A-Za-z0-9_-]{10})(?:\/|$)/.exec(req.path);
     if (!match) return next();
-    const record = store.getState().sessions[match[1]];
-    const owner = record?.ownerServerId;
+    let record = store.getState().sessions[match[1]];
+    let owner = record?.ownerServerId;
+    if (!record && configuredWorkers.length) {
+      const snapshots = await getWorkerSnapshots();
+      const existingOwner = snapshots.find(server => (server.users || []).some(user => user.sessionId === match[1]));
+      if (existingOwner) {
+        owner = existingOwner.id;
+        store.addSession(match[1], {
+          id: match[1], label: 'Existing WhatsApp session', phoneNumber: null,
+          createdAt: Date.now(), ownerServerId: owner
+        });
+        store.log('cluster', 'Recovered ownership mapping for existing session on ' + owner);
+      }
+    }
     if (!owner) return next();
     const worker = configuredWorkers.find(item => item.id === owner);
     if (!worker) return res.status(503).json({ error: 'The WhatsApp session owner server is not configured.' });
