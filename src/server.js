@@ -258,20 +258,6 @@ function createServer() {
     }));
   }
 
-  async function proxyWorkerRequest(req, res, targetPath = req.originalUrl) {
-    try {
-      if (req.method === 'POST' && req.path === '/api/sessions') await syncWorkerConfig();
-      const upstream = await requestWorker(req, targetPath);
-      const payload = Buffer.from(await upstream.arrayBuffer());
-      res.status(upstream.status);
-      const contentType = upstream.headers.get('content-type');
-      if (contentType) res.set('content-type', contentType);
-      return res.send(payload);
-    } catch (err) {
-      return res.status(503).json({ error: 'Server 2 is unavailable. Please try again shortly.' });
-    }
-  }
-
   // A worker has no public dashboard: every request, including static files,
   // must carry Server 1's private cluster token.
   app.use((req, res, next) => {
@@ -340,9 +326,12 @@ function createServer() {
   // master has saved them. WhatsApp sessions and auth remain server-local.
   app.use((req, res, next) => {
     const syncPath = /^\/api\/(?:settings|admin\/security|admin\/integrations|commands\/[^/]+\/(?:toggle|policy))$/.test(req.path);
-    if (clusterRole === 'master' && workerUrl && req.method === 'POST' && syncPath) {
+    if (clusterRole === 'master' && configuredWorkers.length && req.method === 'POST' && syncPath) {
       res.once('finish', () => {
-        if (res.statusCode < 400) syncWorkerConfig().catch(err => store.log('cluster', 'Server 2 settings sync failed: ' + err.message));
+        if (res.statusCode < 400) {
+          Promise.all(configuredWorkers.map(worker => syncWorkerConfig(worker)))
+            .catch(err => store.log('cluster', 'Worker settings sync failed: ' + err.message));
+        }
       });
     }
     next();
