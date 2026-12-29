@@ -111,6 +111,13 @@ test('private workers expose only the healthcheck without a cluster token', { ti
     assert.equal(health.status, 200);
     const privateManagement = await fetch(workerUrl + '/api/cluster/management');
     assert.equal(privateManagement.status, 404);
+    const authenticatedManagement = await fetch(workerUrl + '/api/cluster/management', {
+      headers: { authorization: 'Bearer ' + process.env.CLUSTER_TOKEN }
+    });
+    assert.equal(authenticatedManagement.status, 200);
+    const snapshot = await authenticatedManagement.json();
+    assert.equal(snapshot.id, 'server-3');
+    assert.ok(Object.prototype.hasOwnProperty.call(snapshot, 'storage'));
   } finally {
     await close(workerServer);
     process.env.CLUSTER_ROLE = previousRole;
