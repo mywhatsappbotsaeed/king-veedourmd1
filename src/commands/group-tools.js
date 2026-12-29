@@ -31,17 +31,27 @@ async function admin(s,j,id,metadata){
   });
 }
 async function sessionIsAdmin(s,j,metadata){
-  const user=s.user||{};
+  const user=s.user||{},me=s.authState?.creds?.me||{};
   const ids=new Set();
-  for(const value of [user.id,user.lid,user.phoneNumber,user.jid]) {
-    const found=await identitySet(s,value);
-    for(const id of found)ids.add(id);
+  const mapping=s.signalRepository?.lidMapping;
+  const add=value=>{if(typeof value==='string'&&value.trim())ids.add(normalizeJid(value));};
+  for(const value of [user.id,user.lid,user.phoneNumber,user.jid,me.id,me.lid,me.phoneNumber,me.jid])add(value);
+  // Match the connected account across phone-number JIDs and WhatsApp LIDs.
+  for(let pass=0;pass<2;pass++){
+    for(const value of [...ids]){
+      try{
+        if(value.endsWith('@s.whatsapp.net')&&typeof mapping?.getLIDForPN==='function')add(await mapping.getLIDForPN(value));
+        if(value.endsWith('@lid')&&typeof mapping?.getPNForLID==='function')add(await mapping.getPNForLID(value));
+      }catch(_){}
+    }
   }
   const x=metadata||await s.groupMetadata(j);
-  return x.participants.some(p=>
-    [p.id,p.jid,p.lid,p.phoneNumber,p.pn].filter(Boolean).some(value=>ids.has(normalizeJid(value)))&&
-    (p.admin==='admin'||p.admin==='superadmin'||p.isAdmin===true||p.isSuperAdmin===true)
-  );
+  return x.participants.some(p=>{
+    const participantIds=[p.id,p.jid,p.lid,p.phoneNumber,p.pn,p.phoneNumberJid,p.lidJid].filter(Boolean).map(normalizeJid);
+    const matches=participantIds.some(value=>ids.has(value));
+    const role=p.admin==='admin'||p.admin==='superadmin'||p.isAdmin===true||p.isSuperAdmin===true;
+    return matches&&role;
+  });
 }
 async function guard(s,m){
   const j=m.key.remoteJid;
