@@ -6,21 +6,31 @@ async function admin(sock,jid,who){const m=await sock.groupMetadata(jid),target=
 async function botAdmin(sock,jid){
   const metadata=await sock.groupMetadata(jid);
   const user=sock.user||{};
+  const me=sock.authState?.creds?.me||{};
   const mapping=sock.signalRepository?.lidMapping;
   const identities=new Set();
-  const addIdentity=value=>{if(typeof value==='string'&&value.trim())identities.add(normalizeJid(value));};
-  for(const value of [user.id,user.lid,user.phoneNumber,user.jid])addIdentity(value);
-  // A linked WhatsApp session can appear as a LID in one place and a phone JID in another.
-  for(const value of [...identities]){
-    try{
-      if(value.endsWith('@s.whatsapp.net')&&mapping?.getLIDForPN)addIdentity(await mapping.getLIDForPN(value));
-      if(value.endsWith('@lid')&&mapping?.getPNForLID)addIdentity(await mapping.getPNForLID(value));
-    }catch(_){}
+  const addIdentity=value=>{
+    if(typeof value!=='string'||!value.trim())return;
+    const id=normalizeJid(value);
+    identities.add(id);
+    return id;
+  };
+  for(const value of [user.id,user.lid,user.phoneNumber,user.jid,me.id,me.lid,me.phoneNumber,me.jid])addIdentity(value);
+  // Resolve both WhatsApp PN and LID forms. The account may be represented
+  // differently by the socket and the group's participant metadata.
+  for(let pass=0;pass<2;pass++){
+    for(const value of [...identities]){
+      try{
+        if(value.endsWith('@s.whatsapp.net')&&typeof mapping?.getLIDForPN==='function')addIdentity(await mapping.getLIDForPN(value));
+        if(value.endsWith('@lid')&&typeof mapping?.getPNForLID==='function')addIdentity(await mapping.getPNForLID(value));
+      }catch(_){}
+    }
   }
   return metadata.participants.some(p=>{
-    const participantIds=[p.id,p.jid,p.lid,p.phoneNumber,p.pn].filter(Boolean).map(normalizeJid);
+    const participantIds=[p.id,p.jid,p.lid,p.phoneNumber,p.pn,p.phoneNumberJid,p.lidJid].filter(Boolean).map(normalizeJid);
     const matches=participantIds.some(id=>identities.has(id));
-    return matches&&(p.admin==='admin'||p.admin==='superadmin'||p.isAdmin===true||p.isSuperAdmin===true);
+    const role=p.admin==='admin'||p.admin==='superadmin'||p.isAdmin===true||p.isSuperAdmin===true;
+    return matches&&role;
   });
 }
 const reply=(s,m,t,a)=>s.sendMessage(m.key.remoteJid,{text:box(t,a)},{quoted:m});
