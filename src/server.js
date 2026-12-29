@@ -524,10 +524,26 @@ function createServer() {
   function getLocalServerSnapshot(id, name, role) {
     const sessions = wa.listSessionsWithStatus();
     const state = store.getState();
+    let storage = null;
+    try {
+      const mountPath = process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data';
+      const disk = fs.statfsSync(mountPath);
+      const totalBytes = disk.blocks * disk.bsize;
+      const usedBytes = (disk.blocks - disk.bfree) * disk.bsize;
+      const freeBytes = disk.bavail * disk.bsize;
+      storage = {
+        mountPath,
+        totalMB: +(totalBytes / 1048576).toFixed(1),
+        usedMB: +(usedBytes / 1048576).toFixed(1),
+        freeMB: +(freeBytes / 1048576).toFixed(1),
+        percentUsed: totalBytes > 0 ? Math.round((usedBytes / totalBytes) * 100) : 0
+      };
+    } catch (_) {}
     return {
       id, name, role, online: true,
       uptimeMs: Math.round(process.uptime() * 1000),
       maxSessions: Math.max(1, Math.min(Number(state.settings.maxSessions) || Number(process.env.MAX_SESSIONS) || 50, 500)),
+      storage,
       totalSessions: sessions.length,
       connectedSessions: sessions.filter(item => item.state === 'CONNECTED').length,
       registeredUsers: Object.keys(state.users || {}).length,
