@@ -34,8 +34,9 @@
         '<div class="' + (online ? 'server-online' : 'server-offline') + '"><strong>● ' + (online ? 'ONLINE' : 'OFFLINE') + '</strong></div>' +
         '<p class="server-meta">Role: ' + esc(server.role || 'server') +
         '<br>Uptime: ' + (online ? esc(duration(server.uptimeMs)) : '—') +
-        '<br>WhatsApp users: ' + Number(server.totalSessions || 0) +
+        '<br>WhatsApp users: ' + Number(server.totalSessions || 0) + ' / ' + Number(server.maxSessions || 0) +
         '<br>Connected: ' + Number(server.connectedSessions || 0) +
+        '<br>Persistent storage: ' + (server.storage ? esc(server.storage.usedMB) + ' MB / ' + esc(server.storage.totalMB) + ' MB (' + esc(server.storage.percentUsed) + '% used)' : '—') +
         '<br>Registered bot profiles: ' + Number(server.registeredUsers || 0) + '</p>' +
         '<div class="server-actions">' +
         '<button type="button" class="server-restart" data-server="' + esc(server.id) + '" ' + (!serviceConfigured ? 'disabled title="Railway control is not configured"' : '') + '>↻ Restart</button>' +
