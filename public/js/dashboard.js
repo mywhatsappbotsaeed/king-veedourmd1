@@ -31,14 +31,25 @@ function initDashboard() {
   loadStorage();
   setInterval(loadOverview,5000); setInterval(loadWhatsapp,5000);
 }
+function showSection(section) {
+  const target = document.getElementById('sec-' + section);
+  if (!target) return;
+  document.querySelectorAll('.sidebar nav a[data-section]').forEach((link) => {
+    link.classList.toggle('active', link.dataset.section === section);
+  });
+  document.querySelectorAll('.section').forEach((item) => item.classList.remove('active'));
+  target.classList.add('active');
+  if (section === 'storage') loadStorage();
+}
 function setupNav() {
   document.querySelectorAll('.sidebar nav a[data-section]').forEach((a) => a.addEventListener('click',(e)=>{
     e.preventDefault();
-    document.querySelectorAll('.sidebar nav a').forEach((x)=>x.classList.remove('active'));
-    a.classList.add('active');
-    document.querySelectorAll('.section').forEach((s)=>s.classList.remove('active'));
-    document.getElementById('sec-'+a.dataset.section).classList.add('active');
-    if(a.dataset.section==='storage')loadStorage();
+    showSection(a.dataset.section);
+  }));
+  document.querySelectorAll('[data-go-section]').forEach((a) => a.addEventListener('click',(e)=>{
+    e.preventDefault();
+    showSection(a.dataset.goSection);
+    document.querySelector('.main')?.scrollTo({top:0,behavior:'smooth'});
   }));
   document.getElementById('logoutLink').addEventListener('click',async(e)=>{
     e.preventDefault(); await fetch('/api/logout-session',{method:'POST'});
