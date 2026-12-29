@@ -107,6 +107,8 @@ async function makeVideoFromSticker(buffer) {
   const input = path.join(dir, 'input.png');
   const output = path.join(dir, 'output.mp4');
   try {
+    // Decode the sticker with Sharp first. This also handles animated WebP
+    // safely by taking its first frame instead of letting FFmpeg loop forever.
     const frame = await sharp(buffer, { animated: false, failOn: 'none' })
       .rotate()
       .resize(512, 512, {
@@ -191,6 +193,7 @@ function register(register) {
       }
     }
   });
+
 
   register('tovid', {
     category: 'MEDIA',
@@ -290,15 +293,6 @@ function register(register) {
       const cached = sock.msgCache?.get(quoted.key.id);
       const fullQuoted = cached?.message ? cached : quoted;
 
-      if (fullQuoted.messageStubParameters?.includes('view_once_unavailable')) {
-        return sock.sendMessage(jid, {
-          text: box('VV UNAVAILABLE', [
-            'WhatsApp withheld this view-once media from this linked device.',
-            '💡 Make sure this session is paired in Android companion mode and not desktop fallback.'
-          ])
-        }, { quoted: msg });
-      }
-
       const inner = unwrapMessage(fullQuoted.message) || unwrapMessage(quoted.message);
       const image = inner?.imageMessage;
       const video = inner?.videoMessage;
@@ -311,10 +305,7 @@ function register(register) {
 
       try {
         const target = { key: fullQuoted.key, message: inner };
-        const downloader = typeof sock.downloadMediaMessage === 'function'
-          ? sock.downloadMediaMessage
-          : downloadMediaMessage;
-        const buffer = await downloader(
+        const buffer = await downloadMediaMessage(
           target,
           'buffer',
           {},
@@ -360,7 +351,6 @@ function register(register) {
           }, { quoted: msg });
         }
       } catch (error) {
-        console.error('[vv] Failed on session', sock.sessionId, error);
         const reason = /decrypt|media.?key|empty media key|expired|not found|download|directPath/i.test(error.message)
           ? 'Could not download this view-once media. Re-pair your bot session after updating so Android companion mode is active, and reply .vv before opening it.'
           : 'Could not process this media: ' + String(error.message || 'unknown error').slice(0, 180);
@@ -394,6 +384,7 @@ function register(register) {
       });
     }
   });
+
 }
 
 module.exports = { register };
