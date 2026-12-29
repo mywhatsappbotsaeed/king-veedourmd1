@@ -3,7 +3,7 @@
 const http = require('node:http');
 const crypto = require('node:crypto');
 
-const PORT = Number(process.env.PORT || 8080);
+const DEFAULT_PORT = Number(process.env.MEDIA_PORT || process.env.PORT || 8080);
 const ENDPOINT = process.env.MEDIA_S3_ENDPOINT;
 const BUCKET = process.env.MEDIA_S3_BUCKET;
 const REGION = process.env.MEDIA_S3_REGION || 'auto';
@@ -168,15 +168,25 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-try {
-  requiredConfig();
-  server.listen(PORT, '0.0.0.0', () => {
-    console.log('[media-storage] listening on port ' + PORT + '; object storage bucket configured.');
-  });
-} catch (error) {
-  console.error('[media-storage] startup failed:', error.message);
-  process.exit(1);
-}
-
 server.requestTimeout = 65000;
 server.headersTimeout = 66000;
+
+function startMediaServer(port = DEFAULT_PORT) {
+  requiredConfig();
+  if (server.listening) return server;
+  server.listen(port, '0.0.0.0', () => {
+    console.log('[media-storage] listening on port ' + server.address().port + '; object storage bucket configured.');
+  });
+  return server;
+}
+
+if (require.main === module) {
+  try {
+    startMediaServer();
+  } catch (error) {
+    console.error('[media-storage] startup failed:', error.message);
+    process.exit(1);
+  }
+}
+
+module.exports = { startMediaServer };
