@@ -1359,12 +1359,32 @@ function createServer() {
         mediaStorage = false;
       }
     }
+    let cluster = null;
+    if (clusterRole === 'master') {
+      const workerHealth = await Promise.all(workerConfigs.map(async worker => {
+        if (!worker.url) return { id: worker.id, online: false };
+        try {
+          const response = await fetch(worker.url + '/api/cluster/management', {
+            headers: { authorization: 'Bearer ' + clusterToken },
+            signal: AbortSignal.timeout(3000)
+          });
+          return { id: worker.id, online: response.ok };
+        } catch (_) {
+          return { id: worker.id, online: false };
+        }
+      }));
+      cluster = {
+        server2Online: workerHealth.find(worker => worker.id === 'server-2')?.online || false,
+        server3Online: workerHealth.find(worker => worker.id === 'server-3')?.online || false
+      };
+    }
     res.json({
       ok: true,
       time: Date.now(),
       sessions: sessions.length,
       connected: sessions.filter((s) => s.state === 'CONNECTED').length,
-      mediaStorage
+      mediaStorage,
+      cluster
     });
   });
 
