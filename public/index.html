@@ -27,8 +27,8 @@
       <a href="#" data-section="overview" class="active"><span>📊</span> Dashboard</a>
       <a href="#" data-section="whatsapp"><span>📱</span> WhatsApp</a>
       <a href="#" data-section="servers"><span>🖥️</span> Server Management</a>
+      <a href="#" data-section="troubleshooting"><span>🩺</span> Troubleshooting</a>
       <a href="#" data-section="commands"><span>⚡</span> Commands</a>
-      <a href="#" data-section="autofeatures"><span>🤖</span> Auto Features</a>
       <a href="#" data-section="settings"><span>🎛️</span> All Settings</a>
       <a href="#" data-section="users"><span>👥</span> Users & Access</a>
       <a href="#" data-section="groups"><span>🛡️</span> Group Manager</a>
@@ -64,6 +64,26 @@
       </div>
     </section>
 
+    <section id="sec-troubleshooting" class="section">
+      <div class="section-heading"><div><p class="eyebrow">SELF-SERVICE SUPPORT</p><h2>Health Check & Troubleshooting</h2></div><button id="runDiagnosticsBtn" style="width:auto;">▶ Run full check</button></div>
+      <p class="section-lead">Check the bot, WhatsApp connections, storage and admin services. Each result explains what it means and where you can fix it. Checks are read-only; no session or server is restarted automatically.</p>
+      <div id="diagnosticSummary" class="grid"></div>
+      <div id="diagnosticResults" class="settings-subgroup" aria-live="polite"><p class="muted-cell">Run a health check to inspect the current system.</p></div>
+      <div class="settings-subgroup">
+        <h4>Quick recovery actions</h4>
+        <p class="settings-note">Use these tools when a check identifies a problem. Destructive actions still ask for confirmation.</p>
+        <div class="welcome-actions">
+          <a href="#" data-go-section="whatsapp">📱 Refresh WhatsApp connections</a>
+          <a href="#" data-go-section="servers">🖥️ Open server controls</a>
+          <a href="#" data-go-section="logs">📜 Inspect activity logs</a>
+          <a href="#" data-go-section="storage">🧹 Check storage usage</a>
+          <a href="#" data-go-section="backup">💾 Open backup & restore</a>
+          <a href="#" data-go-section="settings">⚙️ Review bot settings</a>
+        </div>
+        <p class="settings-note">If a server is offline, open Server Management and use Restart only after checking its status. Stopping Server 1 will also make this central dashboard unavailable.</p>
+      </div>
+    </section>
+
     <section id="sec-whatsapp" class="section">
       <div class="section-heading"><div><p class="eyebrow">LINKED DEVICES</p><h2>WhatsApp Connections</h2></div></div>
       <p class="section-lead">Each paired number runs as an independent bot session. Manage connection status and remove sessions here.</p>
@@ -94,10 +114,6 @@
       <div class="table-wrap"><table><thead><tr><th>Command</th><th>Category</th><th>Description</th><th>Status</th><th>Action</th></tr></thead><tbody id="commandsBody"></tbody></table></div>
     </section>
 
-    <section id="sec-autofeatures" class="section">
-      <div class="section-heading"><div><p class="eyebrow">AUTOMATION CONTROL</p><h2>Auto Features</h2></div></div>
-      <div id="autoFeaturesBox"></div>
-    </section>
 
     <section id="sec-settings" class="section">
       <div class="section-heading"><div><p class="eyebrow">CONFIGURATION</p><h2>All Bot Settings</h2></div><span class="section-tag">CATEGORY BY CATEGORY</span></div>
@@ -210,6 +226,7 @@
 </div>
 <script src="/js/dashboard.js"></script>
 <script src="/js/server-management.js"></script>
+<script src="/js/troubleshooting.js"></script>
 <script src="/js/advanced-settings.js"></script>
 <script src="/js/admin-controls.js"></script>
 </body>
