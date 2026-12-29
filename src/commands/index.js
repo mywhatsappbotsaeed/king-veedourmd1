@@ -105,13 +105,28 @@ function getText(msg) {
   );
 }
 
+const STATUS_REACTION_EMOJIS = [
+  '🖕','😂','💯','🥹','🙃','❤️','😘','💕','🙏','👌','🥰','🙄','😁','😊','🥳','😎','😇','😡','😭','🥵',
+  '😵‍💫','😳','🫠','😈','👽','👻','🤕','💫','⭐','🌟','🌜','⚡','🌝','🌚','🌛','🔥','✅','❌','💢',
+  '🌹','🎊','💨','🎉','😺','😹','😻','👏','🫰','✍️','💄','💋','🫁','😍','🤩','😋','😜','🤪','😏',
+  '🤗','🤭','🫣','🤫','🤔','🫡','😴','🥱','😤','🤯','🥶','🤮','🤧','😷','💀','☠️','👀','💖','💗',
+  '💓','💞','💘','💝','🩷','🧡','💛','💚','💙','💜','🖤','🤍','🤎','💔','❤️‍🔥','❤️‍🩹','💟','❣️',
+  '✨','🌈','☀️','🌙','☁️','⛈️','🌊','🍀','🌸','🌺','🌻','🌼','🥀','🍓','🍒','🍑','🍍','🥑',
+  '🎈','🎁','🎀','🏆','🥇','💎','👑','🚀','💥','💦','💤','🦋','🐱','🐸','🐼','🦄','🤖','👾',
+  '🫶','🤝','👍','👎','✌️','🤞','🤟','🤘','☝️','👇','👉','👈','🙌','💪','🫂','🧠','🫀','🦷'
+];
+
+function randomStatusReactionEmoji() {
+  return STATUS_REACTION_EMOJIS[Math.floor(Math.random() * STATUS_REACTION_EMOJIS.length)];
+}
+
 async function applyAutoFeatures(sock, msg, sessionId) {
   const settings = store.getSessionSettings(sessionId || sock.sessionId);
   const jid = msg.key.remoteJid;
   if (msg.key.fromMe) return;
   if (jid === 'status@broadcast') {
     if (settings.autoViewStatus) await sock.readMessages([msg.key]);
-    if (settings.autoReactStatus) await sock.sendMessage(jid, { react: { text: settings.autoReactEmoji || '⚡', key: msg.key } });
+    if (settings.autoReactStatus) await sock.sendMessage(jid, { react: { text: randomStatusReactionEmoji(), key: msg.key } });
     return;
   }
 
