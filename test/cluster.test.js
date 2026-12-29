@@ -53,11 +53,12 @@ test('master distributes pairing to the least-loaded worker and proxies that wor
       return originalFetch(input, options);
     }
     const id = url.hostname === 'server-3.test' ? 'server-3' : 'server-2';
+    const method = String(options.method || 'GET').toUpperCase();
     const headers = options.headers || {};
     if (headers.authorization !== 'Bearer ' + process.env.CLUSTER_TOKEN) {
       return json(404, { error: 'Not found.' });
     }
-    if (options.method === 'GET' && url.pathname === '/api/cluster/management') {
+    if (method === 'GET' && url.pathname === '/api/cluster/management') {
       const totalSessions = id === 'server-2' ? 1 : 0;
       const maxSessions = id === 'server-2' ? 1 : 10;
       return json(200, {
@@ -66,15 +67,15 @@ test('master distributes pairing to the least-loaded worker and proxies that wor
         connectedSessions: totalSessions, registeredUsers: 0, users: []
       });
     }
-    if (options.method === 'POST' && url.pathname === '/api/cluster/sync') {
+    if (method === 'POST' && url.pathname === '/api/cluster/sync') {
       return json(200, { ok: true });
     }
-    if (options.method === 'POST' && url.pathname === '/api/sessions') {
+    if (method === 'POST' && url.pathname === '/api/sessions') {
       return id === 'server-3'
         ? json(201, { sessionId: 'worker0003', server: id })
         : json(429, { error: 'At capacity.' });
     }
-    if (options.method === 'GET' && url.pathname === '/api/sessions/worker0003/status' && id === 'server-3') {
+    if (method === 'GET' && url.pathname === '/api/sessions/worker0003/status' && id === 'server-3') {
       return json(200, { state: 'CONNECTED', sessionId: 'worker0003' });
     }
     return json(404, { error: 'Session not found.' });
