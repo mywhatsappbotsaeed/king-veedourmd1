@@ -14,14 +14,8 @@ const store = require('./store');
 const { handleMessage } = require('./commands');
 const { handleGroupParticipantsUpdate } = require('./commands/group');
 
-const DATA_DIR = path.resolve(
-  process.env.DATA_DIR ||
-  process.env.RAILWAY_VOLUME_MOUNT_PATH ||
-  path.join(__dirname, '..', 'data')
-);
-const SESSIONS_ROOT = process.env.AUTH_DIR || path.join(DATA_DIR, 'auth');
-const VV_CACHE_FILE = process.env.VV_CACHE_FILE || path.join(DATA_DIR, 'vv-cache.json');
-const MSG_CACHE_LIMIT = 500;
+const SESSIONS_ROOT = process.env.AUTH_DIR || path.join(__dirname, '..', 'data', 'auth');
+const VV_CACHE_FILE = path.join(__dirname, '..', 'data', 'vv-cache.json');
 
 const runtime = new Map();
 const msgCache = new Map();
@@ -39,11 +33,12 @@ try {
     for (const [k, v] of Object.entries(saved)) msgCache.set(k, v);
   }
 } catch (_) {}
-
-while (msgCache.size > MSG_CACHE_LIMIT) {
-  msgCache.delete(msgCache.keys().next().value);
+// This cache is only a convenience for quoted-message retrieval; keep it small and
+// rewrite it on startup so old oversized cache files are compacted without touching auth.
+if (msgCache.size > 50) {
+  while (msgCache.size > 50) msgCache.delete(msgCache.keys().next().value);
 }
-
+// Rewrite the disposable cache immediately so any oversized old cache is reclaimed at startup.
 if (fs.existsSync(VV_CACHE_FILE)) {
   try { fs.writeFileSync(VV_CACHE_FILE, JSON.stringify(Object.fromEntries(msgCache))); }
   catch (err) { console.error('Could not compact VV cache:', err.message); }
@@ -67,7 +62,7 @@ function cacheMessage(m) {
   if (!m?.key?.id || !m?.message) return;
   const existing = msgCache.get(m.key.id);
   msgCache.set(m.key.id, existing ? { ...existing, ...m, message: m.message } : m);
-  while (msgCache.size > MSG_CACHE_LIMIT) {
+  if (msgCache.size > 50) {
     const oldestKey = msgCache.keys().next().value;
     msgCache.delete(oldestKey);
   }
@@ -347,6 +342,8 @@ function getSocket(sessionId) {
   return rt?.state === 'CONNECTED' ? rt.sock : null;
 }
 
+// Keep the connected WhatsApp account's own presence available; this does not
+// change or impersonate the online status of any other WhatsApp user.
 async function setAlwaysOnline(sessionId, enabled) {
   const rt = getRuntime(sessionId);
   rt.alwaysOnline = !!enabled;
