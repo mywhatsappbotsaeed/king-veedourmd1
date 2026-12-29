@@ -97,6 +97,11 @@ test('master distributes pairing to the least-loaded worker and proxies that wor
     const status = await originalFetch(app.url + '/api/sessions/worker0003/status');
     assert.equal(status.status, 200);
     assert.equal((await status.json()).state, 'CONNECTED');
+
+    const health = await originalFetch(app.url + '/api/health');
+    assert.equal(health.status, 200);
+    const healthBody = await health.json();
+    assert.equal(healthBody.cluster.server3Online, true);
   } finally {
     global.fetch = originalFetch;
     store.removeSession('localfull1');
