@@ -144,6 +144,53 @@ function register(reg) {
   add('edit','TEXT','Edit a replied bot message',(s,m,a,t)=>{const ctx=m.message?.extendedTextMessage?.contextInfo;if(!ctx?.stanzaId||!t)return send(s,m,'USAGE',['Reply to one of the bot messages with .edit <new text>']);const bot=String(s.user?.id||'').split(':')[0],author=String(ctx.participant||'').split(':')[0];if(author!==bot)return send(s,m,'DENIED',['You can only edit messages sent by this bot.']);return s.sendMessage(m.key.remoteJid,{text:t.slice(0,4000),edit:{remoteJid:m.key.remoteJid,id:ctx.stanzaId,participant:ctx.participant,fromMe:true}});});
   add('bio','INFO','Show your WhatsApp About status',async(s,m)=>{const jid=String(s.user?.id||'').split(':')[0];if(!jid)return send(s,m,'BIO',['WhatsApp account unavailable.']);const rows=await s.fetchStatus(jid);const status=rows?.[0]?.status;return send(s,m,'BIO',[status?.status||'No About text is visible.',status?.setAt?'Updated: '+new Date(status.setAt).toLocaleString():'']);});
   add('meme','FUN','Send a random text meme',(s,m)=>send(s,m,'MEME',[pick(['Me: I will sleep early tonight. Also me at 2 AM: one more video. 😂','Monday has seven letters and somehow feels like seventy. 😭','My wallet and I are not on speaking terms. 💸'])]));
-  add('screenshot','TOOLS','Capture a public webpage screenshot (requires ScreenshotOne API key)',async(s,m,a,t)=>{const key=process.env.SCREENSHOT_API_KEY;if(!key)return send(s,m,'NOT CONFIGURED',['Set SCREENSHOT_API_KEY on the server to enable webpage screenshots.']);let u;try{u=new URL(t);}catch(_){return send(s,m,'USAGE',['.screenshot https://example.com']);}if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.hostname==='localhost'||u.hostname.endsWith('.local')||/^127\.|^10\.|^192\.168\.|^169\.254\.|^172\.(1[6-9]|2[0-9]|3[01])\./.test(u.hostname)||u.hostname==='[::1]')return send(s,m,'ERROR',['Only public HTTP/HTTPS websites are allowed.']);const url='https://api.screenshotone.com/take?access_key='+encodeURIComponent(key)+'&url='+encodeURIComponent(u.toString())+'&format=png&viewport_width=1280&viewport_height=800&full_page=true';const r=await fetch(url);if(!r.ok)throw Error('Screenshot service returned '+r.status);const b=Buffer.from(await r.arrayBuffer());if(b.length>8*1024*1024)throw Error('Screenshot exceeds 8 MB.');return s.sendMessage(m.key.remoteJid,{image:b,caption:'Screenshot: '+u.hostname},{quoted:m});});
+  add('screenshot','TOOLS','Capture a public webpage screenshot (free service; no API key required)',async(s,m,a,t)=>{
+    let u;
+    try { u = new URL(String(t || '').trim()); }
+    catch (_) { return send(s,m,'USAGE',['.screenshot https://example.com']); }
+    if (!['http:','https:'].includes(u.protocol) || u.username || u.password ||
+      u.hostname === 'localhost' || u.hostname.endsWith('.local') ||
+      /^127\\.|^10\\.|^192\\.168\\.|^169\\.254\\.|^172\\.(1[6-9]|2[0-9]|3[01])\\./.test(u.hostname) ||
+      u.hostname === '[::1]') {
+      return send(s,m,'ERROR',['Only public HTTP/HTTPS websites are allowed.']);
+    }
+    try {
+      const response = await fetch('https://webshot.site/api/capture', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url: u.toString(), format: 'png', mode: 'desktop_full' }),
+        signal: AbortSignal.timeout(120000)
+      });
+      if (!response.ok) {
+        let detail = 'Screenshot service returned HTTP ' + response.status + '.';
+        try {
+          const data = await response.json();
+          if (data.error) detail = data.error;
+        } catch (_) {}
+        if (response.status === 429) {
+          return send(s,m,'SCREENSHOT LIMIT',['The free screenshot limit has been reached. Please wait before trying again.',detail]);
+        }
+        if (response.status === 503) {
+          return send(s,m,'SCREENSHOT BUSY',['The free screenshot service is temporarily busy. Please try again shortly.']);
+        }
+        return send(s,m,'SCREENSHOT FAILED',[detail]);
+      }
+      const contentType = String(response.headers.get('content-type') || '').toLowerCase();
+      if (!contentType.startsWith('image/')) {
+        return send(s,m,'SCREENSHOT FAILED',['The screenshot service did not return an image. Please try again later.']);
+      }
+      const b = Buffer.from(await response.arrayBuffer());
+      if (!b.length) return send(s,m,'SCREENSHOT FAILED',['The screenshot service returned an empty image.']);
+      if (b.length > 8 * 1024 * 1024) {
+        return send(s,m,'SCREENSHOT TOO LARGE',['The screenshot exceeds the 8 MB WhatsApp upload limit.']);
+      }
+      return s.sendMessage(m.key.remoteJid,{image:b,caption:'Screenshot: '+u.hostname},{quoted:m});
+    } catch (err) {
+      const message = err.name === 'TimeoutError' || err.name === 'AbortError'
+        ? 'The webpage took too long to capture. Please try again.'
+        : 'Could not reach the screenshot service. Please try again later.';
+      return send(s,m,'SCREENSHOT FAILED',[message]);
+    }
+  });
 }
 module.exports={register,calculate};
