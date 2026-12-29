@@ -15,6 +15,24 @@ async function checkAntilink(sock, msg, text) {
   if (!jid?.endsWith('@g.us')) return false;
   const settings = store.getSessionSettings(sock.sessionId);
   const groupSettings = store.getState().groups[jid] || {};
+  if (action === 'add' && groupSettings.antibot) {
+    try {
+      const meta = await sock.groupMetadata(jid);
+      const botId = String(sock.user?.id || '').replace(/:\\d+(?=@)/g, '').toLowerCase();
+      const added = new Set((participants || []).map(p => String(p).toLowerCase()));
+      const detectedBots = meta.participants.filter(p => {
+        const id = String(p.id || '').replace(/:\\d+(?=@)/g, '').toLowerCase();
+        if (!added.has(id) || !id || id === botId || p.admin === 'admin' || p.admin === 'superadmin') return false;
+        return p.isBot === true || p.isBusinessBot === true || p.isAutomated === true || p.bot === true || /@bot$/i.test(id);
+      }).map(p => p.id);
+      if (detectedBots.length) {
+        await sock.groupParticipantsUpdate(jid, detectedBots, 'remove');
+        store.log('group', `Anti-bot removed ${detectedBots.length} explicitly identified bot account(s) from ${jid}`);
+      }
+    } catch (err) {
+      store.log('error', `Anti-bot check failed for ${jid}: ${err.message}`);
+    }
+  }
   if (!settings.antilink && !groupSettings.antilink) return false;
   if (!LINK_REGEX.test(text)) return false;
   const approved = groupSettings.approvedLinks || [];
