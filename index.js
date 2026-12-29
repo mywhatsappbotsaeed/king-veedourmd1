@@ -120,15 +120,15 @@ async function main() {
   store.log('server', 'Server starting up');
 
   await wa.restoreExistingSessions();
-  store.log('whatsapp', \`Restored \${store.listSessions().length} existing WhatsApp session(s)\`);
+  store.log('whatsapp', `Restored ${store.listSessions().length} existing WhatsApp session(s)`);
   require('./src/scheduler').start();
 
   const app = createServer();
   const port = Number(process.env.PORT) || 3000;
   const host = process.env.HOST || '0.0.0.0';
   app.listen(port, host, () => {
-    store.log('server', \`Dashboard listening on \${host}:\${port}\`);
-    console.log(\`King Veedour MD dashboard running on http://\${host}:\${port}\`);
+    store.log('server', `Dashboard listening on ${host}:${port}`);
+    console.log(`King Veedour MD dashboard running on http://${host}:${port}`);
   });
 }
 
