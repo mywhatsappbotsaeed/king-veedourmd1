@@ -26,6 +26,7 @@
     <nav>
       <a href="#" data-section="overview" class="active"><span>📊</span> Dashboard</a>
       <a href="#" data-section="whatsapp"><span>📱</span> WhatsApp</a>
+      <a href="#" data-section="servers"><span>🖥️</span> Server Management</a>
       <a href="#" data-section="commands"><span>⚡</span> Commands</a>
       <a href="#" data-section="autofeatures"><span>🤖</span> Auto Features</a>
       <a href="#" data-section="settings"><span>🎛️</span> All Settings</a>
@@ -56,6 +57,21 @@
       <div class="session-toolbar"><p id="sessionSummary" class="muted-cell">Loading WhatsApp sessions…</p><div class="session-tools"><input id="sessionSearch" placeholder="Search number, session ID or status…" aria-label="Search WhatsApp sessions" /><button id="refreshSessionsBtn" class="secondary" style="width:auto;">↻ Refresh</button></div></div>
       <div class="table-wrap"><table><thead><tr><th>Number / Session</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead><tbody id="sessionsBody"></tbody></table></div>
       <p class="section-foot"><a href="/pair.html" target="_blank" rel="noopener">＋ Open pairing page</a></p>
+    </section>
+
+    <section id="sec-servers" class="section">
+      <div class="section-heading"><div><p class="eyebrow">MULTI-SERVER CONTROL</p><h2>Server Management</h2></div><button id="refreshServersBtn" class="secondary" style="width:auto;">↻ Refresh</button></div>
+      <p class="section-lead">Monitor Server 1 and Server 2, review the WhatsApp users paired on each server, and manage their sessions. Restart and stop controls require the private server-control key and Railway API configuration.</p>
+      <div id="serverSummary" class="grid"></div>
+      <div id="serverCards" class="server-grid"></div>
+      <div class="settings-subgroup">
+        <h4>Server control authorization</h4>
+        <p class="settings-note">Enter the SERVER_CONTROL_KEY configured privately in Server 1 on Railway. This key is separate from dashboard access and is required before a server can be restarted or stopped.</p>
+        <div class="server-key-row"><input id="serverControlKey" type="password" autocomplete="off" placeholder="Server control key" aria-label="Server control key" /><button id="clearServerControlKey" class="secondary" type="button" style="width:auto;">Clear key</button></div>
+        <p id="serverControlMsg" class="success-text" role="status"></p>
+      </div>
+      <h3>Paired WhatsApp users across servers</h3>
+      <div class="table-wrap"><table><thead><tr><th>Server</th><th>WhatsApp number</th><th>Session</th><th>Status</th><th>Actions</th></tr></thead><tbody id="serverUsersBody"></tbody></table></div>
     </section>
 
     <section id="sec-commands" class="section">
@@ -180,6 +196,7 @@
   </main>
 </div>
 <script src="/js/dashboard.js"></script>
+<script src="/js/server-management.js"></script>
 <script src="/js/advanced-settings.js"></script>
 <script src="/js/admin-controls.js"></script>
 </body>
