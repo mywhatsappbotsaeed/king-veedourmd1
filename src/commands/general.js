@@ -160,6 +160,31 @@ function register(register) {
     }
   });
 
+  register('setname', {
+    category: 'OWNER',
+    description: 'Change the WhatsApp owner name shown by the owner command (owner only)',
+    handler: async (sock, msg, args, text) => {
+      if (!isOwner(msg, sock)) {
+        return sock.sendMessage(msg.key.remoteJid, { text: box('DENIED', [toMonospace('OWNER ONLY')]) }, { quoted: msg });
+      }
+      const name = String(text || '').trim().replace(/\\s+/g, ' ');
+      if (!name) {
+        return sock.sendMessage(msg.key.remoteJid, { text: box('USAGE', [
+          'Use: .setname Your Name',
+          'Example: .setname King Veedour'
+        ]) }, { quoted: msg });
+      }
+      if (name.length > 40) {
+        return sock.sendMessage(msg.key.remoteJid, { text: box('INVALID NAME', ['Owner name must be 40 characters or fewer.']) }, { quoted: msg });
+      }
+      store.updateSessionSettings(sock.sessionId, { ownerName: name });
+      await sock.sendMessage(msg.key.remoteJid, { text: box('SUCCESS', [
+        '*WHATSAPP OWNER NAME UPDATED*',
+        name
+      ]) }, { quoted: msg });
+    }
+  });
+
   register('setprefix', {
     category: 'OWNER',
     description: 'Change the command prefix (owner only)',
