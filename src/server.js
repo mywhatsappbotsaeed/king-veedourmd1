@@ -181,14 +181,14 @@ function createServer() {
   // Server 1 is the control plane. Server 2 runs the same bot privately and
   // accepts API traffic only from Server 1 using the shared cluster token.
   const clusterRole = process.env.CLUSTER_ROLE === 'worker' ? 'worker' : 'master';
-  const workerUrl = String(process.env.WORKER_URL || '').replace(/\\/+$/, '');
+  const workerUrl = String(process.env.WORKER_URL || '').replace(/\/+$/, '');
   const clusterToken = String(process.env.CLUSTER_TOKEN || '');
   if ((clusterRole === 'worker' || workerUrl) && clusterToken.length < 32) {
     throw new Error('Cluster mode requires a CLUSTER_TOKEN of at least 32 characters.');
   }
 
   function hasValidClusterToken(req) {
-    const supplied = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+    const supplied = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     const a = Buffer.from(supplied);
     const b = Buffer.from(clusterToken);
     return !!clusterToken && a.length === b.length && crypto.timingSafeEqual(a, b);
@@ -252,7 +252,7 @@ function createServer() {
   // Forward session-specific API calls for sessions owned by Server 2.
   app.use(async (req, res, next) => {
     if (clusterRole !== 'master' || !workerUrl) return next();
-    const match = /^\\/api\\/sessions\\/([A-Za-z0-9_-]{10})(?:\\/|$)/.exec(req.path);
+    const match = /^\/api\/sessions\/([A-Za-z0-9_-]{10})(?:\/|$)/.exec(req.path);
     if (!match || store.getState().sessions[match[1]]) return next();
     return proxyWorkerRequest(req, res);
   });
