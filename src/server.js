@@ -255,7 +255,10 @@ function createServer() {
     for (const worker of workerConfigs.filter(item => item.url)) {
       try {
         const upstream = await requestWorkerAt(worker.url, req, targetPath);
-        if (upstream.status === 404) continue;
+        if (upstream.status === 404) {
+          await upstream.arrayBuffer();
+          continue;
+        }
         const payload = Buffer.from(await upstream.arrayBuffer());
         res.status(upstream.status);
         const contentType = upstream.headers.get('content-type');
