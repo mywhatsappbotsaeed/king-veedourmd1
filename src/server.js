@@ -311,6 +311,19 @@ function createServer() {
     if (protectedAction && req.session?.authed !== true) {
       return res.status(401).json({ error: 'Please sign in to the owner dashboard.' });
     }
+    if (req.method === 'DELETE') {
+      try {
+        const upstream = await requestWorker(worker, req.method, req.originalUrl, req.body);
+        const payload = Buffer.from(await upstream.arrayBuffer());
+        if (upstream.ok) store.removeSession(match[1]);
+        res.status(upstream.status);
+        const contentType = upstream.headers.get('content-type');
+        if (contentType) res.set('content-type', contentType);
+        return res.send(payload);
+      } catch (_) {
+        return res.status(503).json({ error: worker.name + ' is unavailable. Please try again shortly.' });
+      }
+    }
     return proxyWorkerRequest(worker, req, res);
   });
 
