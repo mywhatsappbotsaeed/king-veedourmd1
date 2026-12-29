@@ -6,18 +6,12 @@ const { createServer } = require('./src/server');
 const fs = require('fs');
 const path = require('path');
 
-const DATA_DIR = path.resolve(
-  process.env.DATA_DIR ||
-  process.env.RAILWAY_VOLUME_MOUNT_PATH ||
-  path.join(__dirname, 'data')
-);
-const AUTH_ROOT = path.resolve(process.env.AUTH_DIR || path.join(DATA_DIR, 'auth'));
-
 function recoverSessionIndexFromAuthFiles() {
-  if (!fs.existsSync(AUTH_ROOT)) return 0;
+  const authRoot = process.env.AUTH_DIR || path.join(__dirname, 'data', 'auth');
+  if (!fs.existsSync(authRoot)) return 0;
   let recovered = 0;
-  for (const id of fs.readdirSync(AUTH_ROOT)) {
-    const dir = path.join(AUTH_ROOT, id);
+  for (const id of fs.readdirSync(authRoot)) {
+    const dir = path.join(authRoot, id);
     const credsFile = path.join(dir, 'creds.json');
     try {
       if (!fs.statSync(dir).isDirectory() || !fs.existsSync(credsFile)) continue;
@@ -36,7 +30,8 @@ function recoverSessionIndexFromAuthFiles() {
 }
 
 function cleanupRedundantAuthBackups() {
-  if (!fs.existsSync(AUTH_ROOT)) return { removed: 0, bytes: 0 };
+  const authRoot = process.env.AUTH_DIR || path.join(__dirname, 'data', 'auth');
+  if (!fs.existsSync(authRoot)) return { removed: 0, bytes: 0 };
   let removed = 0;
   let bytes = 0;
   function walk(dir, depth = 0) {
@@ -52,6 +47,8 @@ function cleanupRedundantAuthBackups() {
           walk(full, depth + 1);
           continue;
         }
+        // Baileys keeps .bak fallbacks for multi-file auth state. Remove a backup
+        // only when its matching primary JSON file exists and parses successfully.
         if (!stat.isFile() || !entry.name.endsWith('.json.bak')) continue;
         const primary = full.slice(0, -4);
         if (!fs.existsSync(primary) || !fs.statSync(primary).isFile()) continue;
@@ -61,24 +58,22 @@ function cleanupRedundantAuthBackups() {
           fs.unlinkSync(full);
           removed++;
           bytes += size;
-        } catch (_) {}
+        } catch (_) {
+          // Keep the backup whenever the primary cannot be validated or removed.
+        }
       } catch (err) {
-        console.error('[storage-cleanup] skipped', path.relative(AUTH_ROOT, full), err.message);
+        console.error('[storage-cleanup] skipped', path.relative(authRoot, full), err.message);
       }
     }
   }
-  walk(AUTH_ROOT);
+  walk(authRoot);
   console.log('[storage-cleanup] removed redundant auth backups:', removed,
     'files,', +(bytes / 1048576).toFixed(2), 'MB; primary auth JSON files were validated and retained.');
   return { removed, bytes };
 }
 
 function reportPersistentStorage() {
-  const root = DATA_DIR;
-  if (!fs.existsSync(root)) {
-    console.log('[storage-report] root:', root, '(not created yet)');
-    return;
-  }
+  const root = process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data';
   const files = [];
   const dirs = [];
   let count = 0;
@@ -111,7 +106,7 @@ function reportPersistentStorage() {
 
 async function main() {
   reportPersistentStorage();
-  cleanupRedundantAuthBackups();
+  const backupCleanup = cleanupRedundantAuthBackups();
   store.load();
   const recoveredSessions = recoverSessionIndexFromAuthFiles();
   if (recoveredSessions) {
@@ -124,11 +119,10 @@ async function main() {
   require('./src/scheduler').start();
 
   const app = createServer();
-  const port = Number(process.env.PORT) || 3000;
-  const host = process.env.HOST || '0.0.0.0';
-  app.listen(port, host, () => {
-    store.log('server', `Dashboard listening on ${host}:${port}`);
-    console.log(`King Veedour MD dashboard running on http://${host}:${port}`);
+  const port = process.env.PORT || 3000;
+  app.listen(port, () => {
+    store.log('server', `Dashboard listening on port ${port}`);
+    console.log(`King Veedour MD dashboard running on port ${port}`);
   });
 }
 
