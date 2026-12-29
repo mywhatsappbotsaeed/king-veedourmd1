@@ -306,6 +306,11 @@ function createServer() {
     if (!owner) return next();
     const worker = configuredWorkers.find(item => item.id === owner);
     if (!worker) return res.status(503).json({ error: 'The WhatsApp session owner server is not configured.' });
+    const protectedAction = req.method === 'DELETE' ||
+      /\/logout(?:\/|$)/.test(req.path) || /\/settings(?:\/|$)/.test(req.path);
+    if (protectedAction && req.session?.authed !== true) {
+      return res.status(401).json({ error: 'Please sign in to the owner dashboard.' });
+    }
     return proxyWorkerRequest(worker, req, res);
   });
 
