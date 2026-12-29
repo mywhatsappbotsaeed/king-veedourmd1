@@ -4,14 +4,20 @@ on:
   pull_request:
     paths:
       - 'src/server.js'
+      - 'index.js'
+      - 'media-server.js'
       - 'test/cluster.test.js'
+      - 'test/media-server.test.js'
       - '.github/workflows/cluster.yml'
   push:
     branches:
       - main
     paths:
       - 'src/server.js'
+      - 'index.js'
+      - 'media-server.js'
       - 'test/cluster.test.js'
+      - 'test/media-server.test.js'
       - '.github/workflows/cluster.yml'
 
 permissions:
