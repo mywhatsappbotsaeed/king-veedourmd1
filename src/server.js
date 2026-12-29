@@ -436,6 +436,122 @@ function createServer() {
     res.json(wa.getStatus(req.params.id));
   });
 
+  // ---------- Central server management ----------
+  function getLocalServerSnapshot(id, name, role) {
+    const sessions = wa.listSessionsWithStatus();
+    const state = store.getState();
+    return {
+      id, name, role, online: true,
+      uptimeMs: Math.round(process.uptime() * 1000),
+      totalSessions: sessions.length,
+      connectedSessions: sessions.filter(item => item.state === 'CONNECTED').length,
+      registeredUsers: Object.keys(state.users || {}).length,
+      users: sessions.map(item => ({
+        sessionId: item.id,
+        phoneNumber: item.user?.id ? item.user.id.split(':')[0] : (item.phoneNumber || ''),
+        label: item.label || 'WhatsApp session',
+        state: item.state || 'UNKNOWN',
+        createdAt: item.createdAt || null
+      }))
+    };
+  }
+
+  async function railwayGraphql(query, variables) {
+    if (!process.env.RAILWAY_API_TOKEN) throw new Error('Set RAILWAY_API_TOKEN on Server 1 to enable Railway controls.');
+    const headers = { 'content-type': 'application/json' };
+    if (process.env.RAILWAY_TOKEN_TYPE === 'project') {
+      headers['Project-Access-Token'] = process.env.RAILWAY_API_TOKEN;
+    } else {
+      headers.authorization = 'Bearer ' + process.env.RAILWAY_API_TOKEN;
+    }
+    const response = await fetch('https://backboard.railway.com/graphql/v2', {
+      method: 'POST', headers, body: JSON.stringify({ query, variables }),
+      signal: AbortSignal.timeout(15000)
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload.errors?.length) {
+      throw new Error(payload.errors?.map(item => item.message).join('; ') || 'Railway API request failed (' + response.status + ').');
+    }
+    return payload.data || {};
+  }
+
+  app.get('/api/cluster/management', (req, res) => {
+    if (clusterRole !== 'worker') return res.status(404).json({ error: 'Not found.' });
+    res.json(getLocalServerSnapshot('server-2', process.env.SERVER_NAME || 'Server 2', 'worker'));
+  });
+
+  app.get('/api/admin/servers', requireAuth, async (req, res) => {
+    const local = getLocalServerSnapshot('server-1', process.env.SERVER_NAME || 'Server 1', 'master');
+    if (clusterRole !== 'master') return res.json({ servers: [local], controlsConfigured: false });
+    const servers = [local];
+    let workerOnline = false;
+    if (workerUrl) {
+      try {
+        const upstream = await requestWorker(req, '/api/cluster/management');
+        if (!upstream.ok) throw new Error('Server 2 returned ' + upstream.status);
+        const remote = await upstream.json();
+        servers.push({ ...remote, id: 'server-2', name: process.env.WORKER_NAME || remote.name || 'Server 2', online: true });
+        workerOnline = true;
+      } catch (_) {
+        servers.push({
+          id: 'server-2', name: process.env.WORKER_NAME || 'Server 2', role: 'worker',
+          online: false, uptimeMs: 0, totalSessions: 0, connectedSessions: 0,
+          registeredUsers: 0, users: []
+        });
+      }
+    } else {
+      servers.push({
+        id: 'server-2', name: process.env.WORKER_NAME || 'Server 2', role: 'worker',
+        online: false, uptimeMs: 0, totalSessions: 0, connectedSessions: 0,
+        registeredUsers: 0, users: []
+      });
+    }
+    res.json({
+      servers,
+      totalSessions: servers.reduce((sum, item) => sum + item.totalSessions, 0),
+      connectedSessions: servers.reduce((sum, item) => sum + item.connectedSessions, 0),
+      controlsConfigured: !!(process.env.RAILWAY_API_TOKEN && process.env.SERVER_CONTROL_KEY &&
+        process.env.RAILWAY_PROJECT_ID && process.env.RAILWAY_ENVIRONMENT_ID &&
+        process.env.RAILWAY_SERVER1_SERVICE_ID && process.env.RAILWAY_SERVER2_SERVICE_ID),
+      workerConfigured: !!workerUrl,
+      workerOnline
+    });
+  });
+
+  app.post('/api/admin/servers/:serverId/action', requireAuth, async (req, res) => {
+    const serverId = req.params.serverId;
+    const action = req.body?.action;
+    if (!['server-1', 'server-2'].includes(serverId)) return res.status(404).json({ error: 'Unknown server.' });
+    if (!['restart', 'stop'].includes(action)) return res.status(400).json({ error: 'Choose restart or stop.' });
+    const suppliedKey = String(req.headers['x-server-control-key'] || '');
+    const expectedKey = String(process.env.SERVER_CONTROL_KEY || '');
+    const a = Buffer.from(suppliedKey);
+    const b = Buffer.from(expectedKey);
+    if (!expectedKey || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return res.status(403).json({ error: 'Server control key is missing or incorrect.' });
+    }
+    const serviceId = process.env[serverId === 'server-1' ? 'RAILWAY_SERVER1_SERVICE_ID' : 'RAILWAY_SERVER2_SERVICE_ID'];
+    if (!serviceId || !process.env.RAILWAY_PROJECT_ID || !process.env.RAILWAY_ENVIRONMENT_ID || !process.env.RAILWAY_API_TOKEN) {
+      return res.status(503).json({ error: 'Railway control is not configured. Add the required Railway variables to Server 1.' });
+    }
+    try {
+      const instanceData = await railwayGraphql(
+        'query ServerInstance($serviceId: String!, $environmentId: String!) { serviceInstance(serviceId: $serviceId, environmentId: $environmentId) { latestDeployment { id status } } }',
+        { serviceId, environmentId: process.env.RAILWAY_ENVIRONMENT_ID }
+      );
+      const deploymentId = instanceData.serviceInstance?.latestDeployment?.id;
+      if (!deploymentId) return res.status(409).json({ error: 'No deployment was found for this server.' });
+      const mutation = action === 'restart'
+        ? 'mutation RestartDeployment($id: String!) { deploymentRestart(id: $id) }'
+        : 'mutation StopDeployment($id: String!) { deploymentStop(id: $id) }';
+      await railwayGraphql(mutation, { id: deploymentId });
+      store.log('server-management', action + ' requested for ' + serverId);
+      return res.json({ ok: true, action, serverId, deploymentId });
+    } catch (err) {
+      return res.status(502).json({ error: err.message || 'Railway server action failed.' });
+    }
+  });
+
   // ---------- Session management (owner only) ----------
   app.get('/api/sessions', requireAuth, async (req, res) => {
     const localSessions = wa.listSessionsWithStatus().map(item => ({ ...item, server: 'server-1' }));
