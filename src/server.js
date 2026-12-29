@@ -273,7 +273,9 @@ function createServer() {
   // A worker has no public dashboard: every request, including static files,
   // must carry Server 1's private cluster token.
   app.use((req, res, next) => {
-    if (clusterRole === 'worker' && !hasValidClusterToken(req)) {
+    // Railway's configured healthcheck has no auth header; expose only the
+    // minimal health summary while keeping every worker API token-protected.
+    if (clusterRole === 'worker' && req.path !== '/api/health' && !hasValidClusterToken(req)) {
       return res.status(404).json({ error: 'Not found.' });
     }
     next();
