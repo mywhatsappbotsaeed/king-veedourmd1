@@ -74,3 +74,7 @@ button.secondary{background:#20294a;color:var(--cyan);border:1px solid #3c557d;b
 .pair-instructions{color:var(--muted);font-size:.9rem;line-height:1.65;text-align:center}
 .pair-copy-status{min-height:1.2em;text-align:center;color:var(--green);font-size:.82rem}
 @media(max-width:420px){.pairing-card{padding:22px 18px}.pair-code{letter-spacing:.12em}}
+
+/* Central multi-server management */
+.server-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin:18px 0 28px}.server-card{background:linear-gradient(145deg,#1b2344,#141a33);border:1px solid #303b64;border-radius:16px;padding:16px;min-width:0}.server-card h3{margin:0 0 8px;color:var(--gold);font-size:1rem}.server-card .server-meta{color:var(--muted);font-size:.78rem;line-height:1.6}.server-card .server-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.server-card .server-actions button{width:auto;padding:8px 11px;font-size:.78rem}.server-key-row{display:flex;gap:8px;max-width:560px}.server-key-row input{margin:0;min-width:0}.server-key-row button{flex-shrink:0}.server-offline{color:var(--red)}.server-online{color:var(--green)}
+@media(max-width:760px){.server-grid{grid-template-columns:1fr}.server-key-row{flex-direction:column}.server-key-row button{width:100%}}
