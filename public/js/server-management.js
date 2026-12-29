@@ -52,7 +52,7 @@
         '<td><span class="status-pill status-' + state + '">' + esc(user.state || 'UNKNOWN') + '</span></td>' +
         '<td><button type="button" class="server-user-logout secondary" data-id="' + esc(user.sessionId) + '" style="width:auto;padding:7px 10px">Log out</button> ' +
         '<button type="button" class="server-user-remove secondary" data-id="' + esc(user.sessionId) + '" style="width:auto;padding:7px 10px">Remove</button></td></tr>';
-    }).join('') : '<tr><td colspan="5" class="muted-cell">No paired WhatsApp users are currently visible. Check Server 2 configuration and refresh.</td></tr>';
+    }).join('') : '<tr><td colspan="5" class="muted-cell">No paired WhatsApp users are currently visible. Check the worker-server configuration and refresh.</td></tr>';
 
     $('serverCards').querySelectorAll('.server-restart').forEach(button => button.addEventListener('click', () => runServerAction(button, 'restart')));
     $('serverCards').querySelectorAll('.server-stop').forEach(button => button.addEventListener('click', () => runServerAction(button, 'stop')));
