@@ -39,10 +39,10 @@ async function handleGroupParticipantsUpdate(sock, update, sessionId) {
   if (action === 'add' && groupSettings.antibot) {
     try {
       const meta = await sock.groupMetadata(jid);
-      const botId = String(sock.user?.id || '').replace(/:\\d+(?=@)/g, '').toLowerCase();
+      const botId = String(sock.user?.id || '').replace(/:\d+(?=@)/g, '').toLowerCase();
       const added = new Set((participants || []).map(p => String(p).toLowerCase()));
       const detectedBots = meta.participants.filter(p => {
-        const id = String(p.id || '').replace(/:\\d+(?=@)/g, '').toLowerCase();
+        const id = String(p.id || '').replace(/:\d+(?=@)/g, '').toLowerCase();
         if (!added.has(id) || !id || id === botId || p.admin === 'admin' || p.admin === 'superadmin') return false;
         return p.isBot === true || p.isBusinessBot === true || p.isAutomated === true || p.bot === true || /@bot$/i.test(id);
       }).map(p => p.id);
