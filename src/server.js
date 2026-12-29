@@ -418,7 +418,9 @@ function createServer() {
     const candidates = [local, ...remote.filter(Boolean)]
       .map(server => ({
         ...server,
-        maxSessions: Math.max(1, Number(server.maxSessions) || Number(local.maxSessions) || 50),
+        // The master setting is authoritative; worker configuration is synced
+        // before a new session is created on that worker.
+        maxSessions: Math.max(1, Number(local.maxSessions) || 50),
         reservedSessions: sessionReservations.get(server.id) || 0
       }))
       .filter(server => server.online && server.totalSessions + server.reservedSessions < server.maxSessions)
