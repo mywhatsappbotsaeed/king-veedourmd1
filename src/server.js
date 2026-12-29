@@ -281,8 +281,13 @@ function createServer() {
     return proxyWorkerRequest(req, res);
   });
 
-  // Dashboard is intentionally open without a password, as requested by the owner.
-  const requireAuth = (req, res, next) => next();
+  // Dashboard APIs require an authenticated owner session. On Server 2, the
+  // private master-to-worker cluster token is the only accepted alternative.
+  const requireAuth = (req, res, next) => {
+    if (req.session?.authed === true) return next();
+    if (clusterRole === 'worker' && hasValidClusterToken(req)) return next();
+    return res.status(401).json({ error: 'Please sign in to the owner dashboard.' });
+  };
 
   // Keep Server 2's bot behavior aligned with the central dashboard without
   // copying WhatsApp auth files, session records, or encrypted secrets.
@@ -353,7 +358,7 @@ function createServer() {
   });
 
   app.get('/api/session', (req, res) => {
-    res.json({ authed: true });
+    res.json({ authed: req.session?.authed === true });
   });
 
   // ---------- Multi-pairing (public — any number of people can pair their own number) ----------
