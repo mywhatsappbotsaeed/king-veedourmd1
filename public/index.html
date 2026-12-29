@@ -53,7 +53,7 @@
         <div class="welcome-copy">
           <p class="eyebrow">CONTROL CENTRE</p>
           <h3>Your bot, one command centre.</h3>
-          <p>Manage WhatsApp connections, monitor both servers and control your bot settings from one place.</p>
+          <p>Manage WhatsApp connections, monitor all WhatsApp worker servers and control your bot settings from one place.</p>
         </div>
         <div class="welcome-actions">
           <a href="#" data-go-section="whatsapp">＋ Pair / manage numbers</a>
@@ -94,12 +94,12 @@
 
     <section id="sec-servers" class="section">
       <div class="section-heading"><div><p class="eyebrow">MULTI-SERVER CONTROL</p><h2>Server Management</h2></div><button id="refreshServersBtn" class="secondary" style="width:auto;">↻ Refresh</button></div>
-      <p class="section-lead">Monitor Server 1 and Server 2, review the WhatsApp users paired on each server, and manage their sessions. Restart and stop controls require the private server-control key and Railway API configuration.</p>
+      <p class="section-lead">Monitor the central control server and all configured WhatsApp worker servers, review the users paired on each server, and manage their sessions from this one panel.</p>
       <div id="serverSummary" class="grid"></div>
       <div id="serverCards" class="server-grid"></div>
       <div class="settings-subgroup">
         <h4>Server control authorization</h4>
-        <p class="settings-note">Enter the SERVER_CONTROL_KEY configured privately in Server 1 on Railway. This key is separate from dashboard access and is required before a server can be restarted or stopped.</p>
+        <p class="settings-note">Server health and session ownership are shown here. Worker restart/stop controls will be enabled after Railway service provisioning is completed.</p>
         <div class="server-key-row"><input id="serverControlKey" type="password" autocomplete="off" placeholder="Server control key" aria-label="Server control key" /><button id="clearServerControlKey" class="secondary" type="button" style="width:auto;">Clear key</button></div>
         <p id="serverControlMsg" class="success-text" role="status"></p>
       </div>
