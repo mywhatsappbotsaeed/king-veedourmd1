@@ -39,10 +39,10 @@ async function handleGroupParticipantsUpdate(sock, update, sessionId) {
   if (action === 'add' && groupSettings.antibot) {
     try {
       const meta = await sock.groupMetadata(jid);
-      const botId = String(sock.user?.id || '').replace(/:\d+(?=@)/g, '').toLowerCase();
+      const botId = String(sock.user?.id || '').replace(/:\\d+(?=@)/g, '').toLowerCase();
       const added = new Set((participants || []).map(p => String(p).toLowerCase()));
       const detectedBots = meta.participants.filter(p => {
-        const id = String(p.id || '').replace(/:\d+(?=@)/g, '').toLowerCase();
+        const id = String(p.id || '').replace(/:\\d+(?=@)/g, '').toLowerCase();
         if (!added.has(id) || !id || id === botId || p.admin === 'admin' || p.admin === 'superadmin') return false;
         return p.isBot === true || p.isBusinessBot === true || p.isAutomated === true || p.bot === true || /@bot$/i.test(id);
       }).map(p => p.id);
@@ -71,6 +71,14 @@ async function handleGroupParticipantsUpdate(sock, update, sessionId) {
       await sock.sendMessage(jid, { text, mentions: [p] }).catch(() => {});
     }
   }
+}
+
+function escapeVCard(value) {
+  return String(value || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\n/g, '\\n')
+    .replace(/,/g, '\\,')
+    .replace(/;/g, '\\;');
 }
 
 function register(register) {
@@ -152,6 +160,57 @@ function register(register) {
       const ok = res?.[0]?.status === '200';
       const text = box(ok ? 'DEMOTED' : 'FAILED', [`@${target.split('@')[0]}`]);
       await sock.sendMessage(jid, { text, mentions: [target] }, { quoted: msg });
+    }
+  });
+
+  register('vcf', {
+    category: 'GROUP',
+    description: 'Export group members as an importable VCF contacts file',
+    handler: async (sock, msg) => {
+      const jid = msg.key.remoteJid;
+      if (!jid.endsWith('@g.us')) {
+        return sock.sendMessage(jid, { text: box('ERROR', [toMonospace('GROUPS ONLY')]) }, { quoted: msg });
+      }
+
+      await sock.sendMessage(jid, { text: '📇 Collecting available group contacts...' }, { quoted: msg });
+      const meta = await sock.groupMetadata(jid);
+      const seen = new Set();
+      const cards = [];
+
+      for (const participant of (meta.participants || [])) {
+        const rawId = String(participant.phoneNumber || participant.id || '');
+        const number = rawId.split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
+        if (number.length < 7 || seen.has(number)) continue;
+        seen.add(number);
+
+        const name = participant.notify || participant.name || participant.verifiedName || `Contact ${cards.length + 1}`;
+        cards.push([
+          'BEGIN:VCARD',
+          'VERSION:3.0',
+          `FN:${escapeVCard(name)}`,
+          `TEL;TYPE=CELL:+${number}`,
+          'END:VCARD'
+        ].join('\r\n'));
+      }
+
+      if (!cards.length) {
+        return sock.sendMessage(jid, { text: box('VCF UNAVAILABLE', [
+          'No phone numbers were exposed by WhatsApp for this group.',
+          'Some members may use hidden phone-number privacy or LID-only identifiers.'
+        ]) }, { quoted: msg });
+      }
+
+      const file = Buffer.from(cards.join('\r\n') + '\r\n', 'utf8');
+      await sock.sendMessage(jid, {
+        document: file,
+        mimetype: 'text/vcard',
+        fileName: `group-contacts-${cards.length}.vcf`,
+        caption: box('GROUP CONTACTS', [
+          `📇 Contacts exported: ${cards.length}`,
+          'Download this VCF file and open it to import the contacts into your phone.'
+        ])
+      }, { quoted: msg });
+      store.log('group', `Exported ${cards.length} VCF contacts for ${jid}`);
     }
   });
 
