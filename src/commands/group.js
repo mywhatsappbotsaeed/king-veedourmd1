@@ -178,8 +178,8 @@ function register(register) {
       const cards = [];
 
       for (const participant of (meta.participants || [])) {
-        const rawId = String(participant.phoneNumber || participant.id || '');
-        const number = rawId.split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
+        const rawPhone = participant.phoneNumber || (String(participant.id || '').endsWith('@s.whatsapp.net') ? participant.id : '');
+        const number = String(rawPhone).split('@')[0].split(':')[0].replace(/[^0-9]/g, '');
         if (number.length < 7 || seen.has(number)) continue;
         seen.add(number);
 
