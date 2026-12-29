@@ -502,8 +502,8 @@ function createServer() {
 
   // ---------- Central server management ----------
   function getLocalServerSnapshot(id, name, role) {
-    const sessions = wa.listSessionsWithStatus();
     const state = store.getState();
+    const sessions = wa.listSessionsWithStatus().filter(item => role !== 'master' || !state.sessions[item.id]?.ownerServerId);
     return {
       id, name, role, online: true,
       uptimeMs: Math.round(process.uptime() * 1000),
@@ -569,7 +569,9 @@ function createServer() {
 
   // ---------- Session management (owner only) ----------
   app.get('/api/sessions', requireAuth, async (req, res) => {
-    const localSessions = wa.listSessionsWithStatus().map(item => ({ ...item, server: serverId }));
+    const localSessions = wa.listSessionsWithStatus()
+      .filter(item => clusterRole !== 'master' || !store.getState().sessions[item.id]?.ownerServerId)
+      .map(item => ({ ...item, server: serverId }));
     if (clusterRole !== 'master' || !configuredWorkers.length) return res.json(localSessions);
     const remoteServers = await getWorkerSnapshots();
     const remoteSessions = remoteServers.flatMap(server => (server.users || []).map(user => ({
@@ -610,7 +612,8 @@ function createServer() {
   // ---------- Dashboard data (requires login) ----------
   app.get('/api/overview', requireAuth, async (req, res) => {
     const { settings, stats } = store.getState();
-    const sessions = wa.listSessionsWithStatus();
+    const sessions = wa.listSessionsWithStatus()
+      .filter(item => clusterRole !== 'master' || !store.getState().sessions[item.id]?.ownerServerId);
     const cmds = listCommands();
     const overview = {
       botName: settings.botName,
