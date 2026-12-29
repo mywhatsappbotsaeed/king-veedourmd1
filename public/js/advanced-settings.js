@@ -34,22 +34,18 @@
   }
   function renderSettings() {
     const root = document.getElementById('settingsForm');
-    const auto = document.getElementById('autoFeaturesBox');
-    if (auto) auto.innerHTML = '<div class="settings-hint">🤖 Automation belongs to each WhatsApp connection. Choose a number in <b>All Settings → Session settings</b> to control its auto-reply, auto-read, auto-react, typing indicator, welcome, goodbye and anti-link features.</div>';
     const identity = '<div class="settings-fields">' +
       field('botName','Bot display name',globalSettings.botName,{global:true,max:40}) +
       field('ownerName','Owner name',globalSettings.ownerName,{global:true,max:40}) +
       field('ownerNumber','Owner WhatsApp number',globalSettings.ownerNumber,{global:true,max:20,placeholder:'2348012345678'}) +
       field('prefix','Default command prefix',globalSettings.prefix || '.',{global:true,max:3,placeholder:'.'}) + field('menuFooter','Menu footer text',globalSettings.menuFooter || '🤖 {botName} 👑 • {prefix}menu',{global:true,max:180,placeholder:'🤖 {botName} 👑 • {prefix}menu'}) + '</div><p class="settings-note" style="padding:0 18px 12px">Footer placeholders: {botName} inserts your bot name and {prefix} inserts your command prefix.</p><div class="settings-actions"><button type="button" id="saveGlobalSettingsBtn">💾 Save global settings</button><span id="globalSettingsMsg" class="success-text" role="status"></span></div>';
-    const capacity = '<div class="settings-fields">' + field('maxSessions','Maximum paired numbers (1–500)',globalSettings.maxSessions ?? 50,{global:true,type:'number',min:1,maxValue:500}) + '</div><p class="settings-note" style="padding:0 18px 14px">This is the maximum number of independent WhatsApp sessions the public pairing page can create.</p>';
     const sessionSelect = '<div class="settings-fields"><label class="wide">Choose WhatsApp connection<select id="settingsSessionSelect">' +
       (sessions.length ? sessions.map((s) => '<option value="' + esc(s.id) + '" ' + (s.id === activeSessionId ? 'selected' : '') + '>' + esc(s.phoneNumber || s.label || s.id) + ' · ' + esc(s.state || 'UNKNOWN') + '</option>').join('') : '<option value="">No WhatsApp sessions paired</option>') +
       '</select></label></div><div id="sessionSettingsFields"><p class="muted-cell">Loading session settings…</p></div><div class="settings-actions"><button type="button" id="saveSessionSettingsBtn">💾 Save this connection</button><span id="sessionSettingsMsg" class="success-text" role="status"></span></div>';
     root.innerHTML = '<div class="settings-intro"><p>Use the coloured categories to find every configuration currently supported by King Veedour MD. Open a category to edit it.</p></div>' +
       group('👑 Bot identity','Bot name and owner contact details','gold',identity,true) +
-      group('📡 Connection capacity','Maximum number of paired WhatsApp accounts','violet',capacity) +
       group('📱 Session settings','Choose a connected number, then edit its independent controls','pink',sessionSelect,true) +
-      group('🎨 Appearance & menu','Menu image is managed in the Menu Appearance card above','green','<p class="settings-note" style="padding:0 18px 16px">The dashboard colour theme is part of the interface. The uploaded menu picture is used by the WhatsApp .menu command.</p>');
+      '<div class="settings-hint">🎨 Menu picture and appearance are managed once, in the Menu Appearance card above. Session capacity is managed once under Security & Audit.</div>';
     document.getElementById('settingsSessionSelect')?.addEventListener('change', async (e) => {
       activeSessionId = e.target.value;
       await renderSessionSettings();
