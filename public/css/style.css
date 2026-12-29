@@ -78,3 +78,53 @@ button.secondary{background:#20294a;color:var(--cyan);border:1px solid #3c557d;b
 /* Central multi-server management */
 .server-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin:18px 0 28px}.server-card{background:linear-gradient(145deg,#1b2344,#141a33);border:1px solid #303b64;border-radius:16px;padding:16px;min-width:0}.server-card h3{margin:0 0 8px;color:var(--gold);font-size:1rem}.server-card .server-meta{color:var(--muted);font-size:.78rem;line-height:1.6}.server-card .server-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.server-card .server-actions button{width:auto;padding:8px 11px;font-size:.78rem}.server-key-row{display:flex;gap:8px;max-width:560px}.server-key-row input{margin:0;min-width:0}.server-key-row button{flex-shrink:0}.server-offline{color:var(--red)}.server-online{color:var(--green)}
 @media(max-width:760px){.server-grid{grid-template-columns:1fr}.server-key-row{flex-direction:column}.server-key-row button{width:100%}}
+
+
+/* 2026 command-centre refresh: clearer hierarchy, calmer surfaces and stronger focus states. */
+:root{--bg:#080d19;--panel:#111a2c;--panel2:#17243a;--line:#273951;--text:#eef4ff;--muted:#9aaec8;--gold:#f6c96a;--cyan:#62d9e8;--green:#55d6a0}
+body{background:radial-gradient(ellipse at 85% -10%,#1b3a50 0%,transparent 36%),linear-gradient(145deg,#080d19,#0c1422 58%,#0a1020);letter-spacing:.005em}
+.sidebar{background:linear-gradient(180deg,#101b2d 0%,#0a1220 100%);border-right:1px solid #263b52;box-shadow:12px 0 34px #0002}
+.logo{color:#f7d88c;border-bottom-color:#2b4057}
+.sidebar nav a{color:#b8c8dc;border-radius:10px;transition:background .18s,border-color .18s,color .18s}
+.sidebar nav a.active,.sidebar nav a:hover{background:linear-gradient(100deg,#20364b,#172b40);border-color:#35546a;color:#f7d88c}
+.sidebar nav a.active{box-shadow:inset 3px 0 #62d9e8}
+.main{padding-top:30px}
+.topbar{border-bottom-color:#263950}
+.topbar h1{font-size:clamp(1.2rem,2vw,1.65rem);font-weight:850}
+.topbar-chip,.section-tag{background:#f6c96a12;border-color:#f6c96a38;color:#f6d98e}
+.section-heading{margin-bottom:18px}
+.section-heading h2{font-weight:850;letter-spacing:-.025em}
+.section-lead{max-width:920px}
+.stat-card,.server-card,.picture-card,.backup-card{background:linear-gradient(145deg,#17263a,#111c2d);border-color:#2b4058;box-shadow:0 12px 30px #0002}
+.stat-card{border-radius:14px;transition:transform .18s,border-color .18s}
+.stat-card:hover{transform:translateY(-2px);border-color:#4b7183}
+.stat-card .label{font-weight:650;color:#a8bad0}
+.stat-card .value{color:#f5d68d;font-size:clamp(1.1rem,2vw,1.5rem)}
+.table-wrap{border-color:#2b4058;background:#101a2a}
+th{background:#19283b;color:#75dce8}
+td{border-bottom-color:#26394f}
+tbody tr:hover{background:#62d9e80a}
+input,select,textarea,.settings-fields input,.settings-fields select,.settings-fields textarea{background:#0b1524;border-color:#344b63}
+input:focus,select:focus,textarea:focus{border-color:#62d9e8;box-shadow:0 0 0 3px #62d9e81c}
+button{background:linear-gradient(100deg,#f6d17b,#edb75c);box-shadow:0 5px 18px #e9b65b1b}
+button.secondary{background:#1a2c41;color:#79deea;border-color:#38566e}
+.settings-group{background:linear-gradient(145deg,#17263a,#111b2c);border-color:#2b4058;box-shadow:none}
+.settings-subgroup{border-top-color:#2a4057}
+.welcome-panel{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(220px,.85fr);gap:22px;align-items:center;margin:10px 0 26px;padding:clamp(18px,3vw,28px);border:1px solid #35536a;border-radius:18px;background:radial-gradient(circle at 90% 0%,#62d9e817,transparent 42%),linear-gradient(125deg,#172b40,#111c2d 70%);box-shadow:0 16px 38px #0002}
+.welcome-copy h3{font-size:clamp(1.15rem,2vw,1.55rem);letter-spacing:-.03em;margin:5px 0 8px;color:#f5f7ff}
+.welcome-copy>p:last-child{max-width:560px;margin:0;color:#aebfd2;font-size:.88rem;line-height:1.65}
+.welcome-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.welcome-actions a{display:flex;align-items:center;min-height:44px;padding:10px 12px;border:1px solid #35536a;border-radius:10px;background:#0d1a29;color:#c9e9ed;font-size:.78rem;font-weight:750;transition:.18s}
+.welcome-actions a:hover{border-color:#62d9e8;background:#173047;color:#fff;transform:translateY(-1px)}
+.status-pill{letter-spacing:.02em}
+@media(max-width:760px){
+  .sidebar{width:128px;min-width:128px;padding:12px 7px}
+  .main{padding:15px 10px}
+  .welcome-panel{grid-template-columns:1fr;gap:14px;padding:15px}
+  .welcome-actions{grid-template-columns:1fr}
+  .welcome-actions a{min-height:39px}
+}
+@media(max-width:390px){
+  .sidebar{width:116px;min-width:116px}
+  .main{padding:12px 8px}
+}
