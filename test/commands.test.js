@@ -143,7 +143,7 @@ test('user bans, command roles and cooldown policies are enforced', async () => 
     assert.ok(latencyLine && latencyLine.includes('𝚖𝚜'), 'ping latency should include formatted milliseconds');
     assert.ok(['VERY FAST','FAST','GOOD','FAIR','SLOW'].some(label => pingReply.text.includes(toMonospace(label))));
     const uptimeLine = pingReply.text.split('\n').find(line => line.includes('𝚄𝙿𝚃𝙸𝙼𝙴'));
-    assert.ok(uptimeLine && uptimeLine.includes('𝚑 ') && uptimeLine.includes('𝚖 ') && uptimeLine.includes('𝚜'), 'ping uptime should include formatted hours, minutes and seconds');
+    assert.ok(uptimeLine && uptimeLine.includes('𝙷') && uptimeLine.includes('𝚜'), 'ping uptime should include compact hours and seconds');
     assert.ok(pingReply.text.includes('🤖 ' + toMonospace('King Veedour MD')));
     assert.doesNotMatch(pingReply.text, /📖 DETAILS:|🧩 COMMAND:|🗂️ CATEGORY:/);
 
@@ -224,4 +224,11 @@ test('bug protection command is owner-controlled and registered', async () => {
     assert.equal(store.getSessionSettings(id).bugProtection, false);
     assert.equal(sent.length, 2);
   } finally { store.removeSession(id); }
+});
+
+test('uptime formatter includes days and omits zero-valued units', () => {
+  const { fmtDuration } = require('../src/commands/general');
+  assert.equal(fmtDuration(86400 + 21 * 3600 + 25 * 1000), '1D 21H 25s');
+  assert.equal(fmtDuration(2 * 86400 + 5 * 3600 + 30 * 60 * 1000 + 12 * 1000), '2D 5H 30M 12s');
+  assert.equal(fmtDuration(45 * 60 * 1000 + 20 * 1000), '45M 20s');
 });
