@@ -128,7 +128,7 @@ test('user bans, command roles and cooldown policies are enforced', async () => 
     store.updateUserProfile(userId, { banned: false, role: 'member' });
     store.updateCommandPolicy('ping', { allowedRoles: ['premium'], cooldownSeconds: 0 });
     await handleMessage(sock, msg, sessionId);
-    assert.ok(sent.some(x => String(x.text || '').includes('member') && String(x.text || '').includes('.ping')), JSON.stringify(sent));
+    assert.ok(sent.some(x => String(x.text || '').includes('member') && String(x.text || '').includes('.𝚙𝚒𝚗𝚐')), JSON.stringify(sent));
 
     sent.length = 0;
     store.updateUserProfile(userId, { role: 'premium' });
