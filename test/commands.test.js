@@ -103,6 +103,7 @@ test('all 24 original King Veedour commands remain registered', () => {
 
 test('user bans, command roles and cooldown policies are enforced', async () => {
   const store = require('../src/store');
+  const { toMonospace } = require('../src/font');
   const { handleMessage } = require('../src/commands');
   const { isOwner } = require('../src/commands/general');
   const sessionId = 'policytest1';
@@ -128,7 +129,7 @@ test('user bans, command roles and cooldown policies are enforced', async () => 
     store.updateUserProfile(userId, { banned: false, role: 'member' });
     store.updateCommandPolicy('ping', { allowedRoles: ['premium'], cooldownSeconds: 0 });
     await handleMessage(sock, msg, sessionId);
-    assert.ok(sent.some(x => String(x.text || '').includes('member') && String(x.text || '').includes('.ping')), JSON.stringify(sent));
+    assert.ok(sent.some(x => String(x.text || '').includes('𝚖𝚎𝚖𝚋𝚎𝚛') && String(x.text || '').includes('.𝚙𝚒𝚗𝚐')), JSON.stringify(sent));
 
     sent.length = 0;
     store.updateUserProfile(userId, { role: 'premium' });
@@ -138,9 +139,11 @@ test('user bans, command roles and cooldown policies are enforced', async () => 
     assert.ok(sent.some(x => x.react?.text === '🏓'), 'ping should react with a ping emoji');
     assert.ok(sent.some(x => typeof x.text === 'string' && x.text.startsWith('╭┈〔 🏓')), 'ping response should include a matching emoji in its header');
     const pingReply = sent.find(x => x.edit && typeof x.text === 'string') || sent.find(x => typeof x.text === 'string' && x.text.startsWith('╭┈〔 🏓'));
-    assert.match(pingReply.text, /\d+\.\d{2} ms/);
+    const latencyLine = pingReply.text.split('\n').find(line => line.includes('𝙻𝙰𝚃𝙴𝙽𝙲𝚈'));
+    assert.ok(latencyLine && latencyLine.includes('𝚖𝚜'), 'ping latency should include formatted milliseconds');
     assert.ok(['VERY FAST','FAST','GOOD','FAIR','SLOW'].some(label => pingReply.text.includes(toMonospace(label))));
-    assert.match(pingReply.text, /\d+h \d+m \d+s/);
+    const uptimeLine = pingReply.text.split('\n').find(line => line.includes('𝚄𝙿𝚃𝙸𝙼𝙴'));
+    assert.ok(uptimeLine && uptimeLine.includes('𝚑 ') && uptimeLine.includes('𝚖 ') && uptimeLine.includes('𝚜'), 'ping uptime should include formatted hours, minutes and seconds');
     assert.ok(pingReply.text.includes('🤖 ' + toMonospace('King Veedour MD')));
     assert.doesNotMatch(pingReply.text, /📖 DETAILS:|🧩 COMMAND:|🗂️ CATEGORY:/);
 
