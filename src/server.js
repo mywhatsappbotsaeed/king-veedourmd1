@@ -425,12 +425,15 @@ function createServer() {
       return res.status(429).json({ error: 'Too many pairing sessions from this network. Try again later.' });
     }
     const maxSessions = Math.max(1, Math.min(Number(store.getState().settings.maxSessions) || Number(process.env.MAX_SESSIONS) || 500, 500));
-    const totalSessions = store.listSessions().length;
+    const snapshots = clusterRole === 'master' && configuredWorkers.length ? await getWorkerSnapshots() : [];
+    const localSessionCount = store.listSessions().filter(item => !item.ownerServerId).length;
+    const totalSessions = clusterRole === 'master' && configuredWorkers.length
+      ? localSessionCount + snapshots.reduce((sum, item) => sum + Number(item.totalSessions || 0), 0)
+      : store.listSessions().length;
     if (totalSessions >= maxSessions && clusterRole === 'master') {
       return res.status(429).json({ error: 'The bot has reached its configured session capacity. Contact the owner.' });
     }
     if (clusterRole === 'master' && configuredWorkers.length) {
-      const snapshots = await getWorkerSnapshots();
       const available = snapshots
         .filter(item => item.online)
         .sort((a, b) => a.totalSessions - b.totalSessions);
