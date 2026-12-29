@@ -664,7 +664,11 @@ function createServer() {
   });
 
   // ---------- Safe persistent storage management (owner only) ----------
-  const storageRoot = path.resolve(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data');
+  const storageRoot = path.resolve(
+    process.env.DATA_DIR ||
+    process.env.RAILWAY_VOLUME_MOUNT_PATH ||
+    path.join(__dirname, '..', 'data')
+  );
   const authRoot = path.resolve(process.env.AUTH_DIR || path.join(storageRoot, 'auth'));
 
   function measureStoragePath(target) {
