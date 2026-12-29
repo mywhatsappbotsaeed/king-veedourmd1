@@ -31,10 +31,9 @@ async function listen(server) {
 
 async function close(server) {
   if (!server.listening) return;
-  const closed = new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  server.close();
   server.closeAllConnections?.();
   server.closeIdleConnections?.();
-  await closed;
 }
 
 function fakeWorker({ id, totalSessions, maxSessions, acceptNewSessions = false }) {
