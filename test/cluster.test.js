@@ -1,6 +1,5 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const http = require('node:http');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -16,70 +15,77 @@ const store = require('../src/store');
 store.load();
 const { createServer } = require('../src/server');
 
-function json(res, status, payload) {
-  res.writeHead(status, { 'content-type': 'application/json' });
-  res.end(JSON.stringify(payload));
+function json(status, payload) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { 'content-type': 'application/json' }
+  });
 }
 
-async function listen(server) {
+async function listen(app) {
+  const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve, reject) => {
+    server.once('listening', resolve);
     server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
   });
-  return 'http://127.0.0.1:' + server.address().port;
+  return {
+    server,
+    url: 'http://127.0.0.1:' + server.address().port
+  };
 }
 
 async function close(server) {
   if (!server.listening) return;
-  server.close();
+  const closed = new Promise(resolve => server.close(() => resolve()));
   server.closeAllConnections?.();
   server.closeIdleConnections?.();
+  await closed;
 }
 
-function fakeWorker({ id, totalSessions, maxSessions, acceptNewSessions = false }) {
-  return http.createServer((req, res) => {
-    if (req.headers.authorization !== 'Bearer ' + process.env.CLUSTER_TOKEN) {
-      return json(res, 404, { error: 'Not found.' });
+test('master distributes pairing to the least-loaded worker and proxies that worker session', { timeout: 15000 }, async () => {
+  const originalFetch = global.fetch;
+  process.env.WORKER_URL = 'http://server-2.test';
+  process.env.WORKER_URL_3 = 'http://server-3.test';
+
+  global.fetch = async (input, options = {}) => {
+    const url = new URL(String(input));
+    if (url.hostname !== 'server-2.test' && url.hostname !== 'server-3.test') {
+      return originalFetch(input, options);
     }
-    if (req.method === 'GET' && req.url === '/api/cluster/management') {
-      return json(res, 200, {
+    const id = url.hostname === 'server-3.test' ? 'server-3' : 'server-2';
+    const headers = options.headers || {};
+    if (headers.authorization !== 'Bearer ' + process.env.CLUSTER_TOKEN) {
+      return json(404, { error: 'Not found.' });
+    }
+    if (options.method === 'GET' && url.pathname === '/api/cluster/management') {
+      const totalSessions = id === 'server-2' ? 1 : 0;
+      const maxSessions = id === 'server-2' ? 1 : 10;
+      return json(200, {
         id, name: id === 'server-3' ? 'Server 3' : 'Server 2', role: 'worker',
         online: true, uptimeMs: 1000, totalSessions, maxSessions,
         connectedSessions: totalSessions, registeredUsers: 0, users: []
       });
     }
-    if (req.method === 'POST' && req.url === '/api/cluster/sync') {
-      req.resume();
-      return json(res, 200, { ok: true });
+    if (options.method === 'POST' && url.pathname === '/api/cluster/sync') {
+      return json(200, { ok: true });
     }
-    if (req.method === 'POST' && req.url === '/api/sessions') {
-      req.resume();
-      if (!acceptNewSessions) return json(res, 429, { error: 'At capacity.' });
-      return json(res, 201, { sessionId: 'worker0003', server: id });
+    if (options.method === 'POST' && url.pathname === '/api/sessions') {
+      return id === 'server-3'
+        ? json(201, { sessionId: 'worker0003', server: id })
+        : json(429, { error: 'At capacity.' });
     }
-    if (req.method === 'GET' && req.url === '/api/sessions/worker0003/status' && id === 'server-3') {
-      return json(res, 200, { state: 'CONNECTED', sessionId: 'worker0003' });
+    if (options.method === 'GET' && url.pathname === '/api/sessions/worker0003/status' && id === 'server-3') {
+      return json(200, { state: 'CONNECTED', sessionId: 'worker0003' });
     }
-    if (req.url.startsWith('/api/sessions/')) return json(res, 404, { error: 'Session not found.' });
-    return json(res, 404, { error: 'Not found.' });
-  });
-}
+    return json(404, { error: 'Session not found.' });
+  };
 
-test('master distributes pairing to the least-loaded worker and proxies that worker session', { timeout: 15000 }, async () => {
-  const worker2 = fakeWorker({ id: 'server-2', totalSessions: 1, maxSessions: 1 });
-  const worker3 = fakeWorker({ id: 'server-3', totalSessions: 0, maxSessions: 10, acceptNewSessions: true });
-  const worker2Url = await listen(worker2);
-  const worker3Url = await listen(worker3);
-  process.env.WORKER_URL = worker2Url;
-  process.env.WORKER_URL_3 = worker3Url;
-  const appServer = createServer();
-  const appUrl = await listen(appServer);
-
+  const app = await listen(createServer());
   try {
     store.updateSettings({ maxSessions: 1 });
     store.addSession('localfull1', { id: 'localfull1', phoneNumber: '2348000000000' });
 
-    const created = await fetch(appUrl + '/api/sessions', {
+    const created = await originalFetch(app.url + '/api/sessions', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ number: '2348012345678' })
@@ -87,14 +93,13 @@ test('master distributes pairing to the least-loaded worker and proxies that wor
     assert.equal(created.status, 201);
     assert.deepEqual(await created.json(), { sessionId: 'worker0003', server: 'server-3' });
 
-    const status = await fetch(appUrl + '/api/sessions/worker0003/status');
+    const status = await originalFetch(app.url + '/api/sessions/worker0003/status');
     assert.equal(status.status, 200);
     assert.equal((await status.json()).state, 'CONNECTED');
   } finally {
+    global.fetch = originalFetch;
     store.removeSession('localfull1');
-    await close(appServer);
-    await close(worker2);
-    await close(worker3);
+    await close(app.server);
   }
 });
 
@@ -103,14 +108,13 @@ test('private workers expose only the healthcheck without a cluster token', { ti
   const previousServerId = process.env.SERVER_ID;
   process.env.CLUSTER_ROLE = 'worker';
   process.env.SERVER_ID = 'server-3';
-  const workerServer = createServer();
-  const workerUrl = await listen(workerServer);
+  const app = await listen(createServer());
   try {
-    const health = await fetch(workerUrl + '/api/health');
+    const health = await fetch(app.url + '/api/health');
     assert.equal(health.status, 200);
-    const privateManagement = await fetch(workerUrl + '/api/cluster/management');
+    const privateManagement = await fetch(app.url + '/api/cluster/management');
     assert.equal(privateManagement.status, 404);
-    const authenticatedManagement = await fetch(workerUrl + '/api/cluster/management', {
+    const authenticatedManagement = await fetch(app.url + '/api/cluster/management', {
       headers: { authorization: 'Bearer ' + process.env.CLUSTER_TOKEN }
     });
     assert.equal(authenticatedManagement.status, 200);
@@ -118,7 +122,7 @@ test('private workers expose only the healthcheck without a cluster token', { ti
     assert.equal(snapshot.id, 'server-3');
     assert.ok(Object.prototype.hasOwnProperty.call(snapshot, 'storage'));
   } finally {
-    await close(workerServer);
+    await close(app.server);
     process.env.CLUSTER_ROLE = previousRole;
     if (previousServerId === undefined) delete process.env.SERVER_ID;
     else process.env.SERVER_ID = previousServerId;
