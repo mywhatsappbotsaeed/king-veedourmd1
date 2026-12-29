@@ -181,9 +181,23 @@ function createServer() {
   // Server 1 is the control plane. Server 2 runs the same bot privately and
   // accepts API traffic only from Server 1 using the shared cluster token.
   const clusterRole = process.env.CLUSTER_ROLE === 'worker' ? 'worker' : 'master';
-  const workerUrl = String(process.env.WORKER_URL || '').replace(/\/+$/, '');
+  const workerConfigs = [
+    {
+      id: 'server-2',
+      name: process.env.WORKER_NAME || 'Server 2',
+      url: String(process.env.WORKER_URL || '').replace(/\/+$/, ''),
+      serviceId: process.env.RAILWAY_SERVER2_SERVICE_ID || ''
+    },
+    {
+      id: 'server-3',
+      name: process.env.WORKER_NAME_3 || 'Server 3',
+      url: String(process.env.WORKER_URL_3 || '').replace(/\/+$/, ''),
+      serviceId: process.env.RAILWAY_SERVER3_SERVICE_ID || ''
+    }
+  ];
   const clusterToken = String(process.env.CLUSTER_TOKEN || '');
-  if ((clusterRole === 'worker' || workerUrl) && clusterToken.length < 32) {
+  const sessionReservations = new Map();
+  if ((clusterRole === 'worker' || workerConfigs.some(worker => worker.url)) && clusterToken.length < 32) {
     throw new Error('Cluster mode requires a CLUSTER_TOKEN of at least 32 characters.');
   }
 
@@ -194,15 +208,15 @@ function createServer() {
     return !!clusterToken && a.length === b.length && crypto.timingSafeEqual(a, b);
   }
 
-  async function requestWorker(req, targetPath = req.originalUrl) {
-    if (!workerUrl || !clusterToken) throw new Error('Server 2 is not configured.');
+  async function requestWorkerAt(url, req, targetPath = req.originalUrl) {
+    if (!url || !clusterToken) throw new Error('Worker is not configured.');
     const headers = { authorization: 'Bearer ' + clusterToken };
     let body;
     if (!['GET', 'HEAD'].includes(req.method)) {
       headers['content-type'] = 'application/json';
       body = JSON.stringify(req.body ?? {});
     }
-    return fetch(workerUrl + targetPath, {
+    return fetch(url + targetPath, {
       method: req.method,
       headers,
       body,
@@ -210,41 +224,54 @@ function createServer() {
     });
   }
 
-  async function syncWorkerConfig() {
-    if (clusterRole !== 'master' || !workerUrl) return;
+  async function requestWorker(req, targetPath = req.originalUrl) {
+    return requestWorkerAt(workerConfigs[0].url, req, targetPath);
+  }
+
+  async function syncWorkerConfig(targets = workerConfigs) {
+    if (clusterRole !== 'master') return;
     const state = store.getState();
     const settings = { ...state.settings };
     delete settings.botPicturePath;
-    const response = await fetch(workerUrl + '/api/cluster/sync', {
-      method: 'POST',
-      headers: {
-        authorization: 'Bearer ' + clusterToken,
-        'content-type': 'application/json'
-      },
-      body: JSON.stringify({
-        settings,
-        commands: state.commands || {},
-        commandPolicies: state.commandPolicies || {},
-        users: state.users || {},
-        groups: state.groups || {}
-      }),
-      signal: AbortSignal.timeout(15000)
+    const body = JSON.stringify({
+      settings,
+      commands: state.commands || {},
+      commandPolicies: state.commandPolicies || {},
+      users: state.users || {},
+      groups: state.groups || {}
     });
-    if (!response.ok) throw new Error('Server 2 configuration sync failed (' + response.status + ').');
+    for (const worker of targets.filter(item => item.url)) {
+      const response = await fetch(worker.url + '/api/cluster/sync', {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + clusterToken,
+          'content-type': 'application/json'
+        },
+        body,
+        signal: AbortSignal.timeout(15000)
+      });
+      if (!response.ok) throw new Error(worker.name + ' configuration sync failed (' + response.status + ').');
+    }
   }
 
   async function proxyWorkerRequest(req, res, targetPath = req.originalUrl) {
-    try {
-      if (req.method === 'POST' && req.path === '/api/sessions') await syncWorkerConfig();
-      const upstream = await requestWorker(req, targetPath);
-      const payload = Buffer.from(await upstream.arrayBuffer());
-      res.status(upstream.status);
-      const contentType = upstream.headers.get('content-type');
-      if (contentType) res.set('content-type', contentType);
-      return res.send(payload);
-    } catch (err) {
-      return res.status(503).json({ error: 'Server 2 is unavailable. Please try again shortly.' });
+    let lastError = null;
+    for (const worker of workerConfigs.filter(item => item.url)) {
+      try {
+        const upstream = await requestWorkerAt(worker.url, req, targetPath);
+        if (upstream.status === 404) continue;
+        const payload = Buffer.from(await upstream.arrayBuffer());
+        res.status(upstream.status);
+        const contentType = upstream.headers.get('content-type');
+        if (contentType) res.set('content-type', contentType);
+        return res.send(payload);
+      } catch (err) {
+        lastError = err;
+      }
     }
+    return res.status(503).json({
+      error: lastError ? 'All configured WhatsApp workers are unavailable. Please try again shortly.' : 'The requested WhatsApp session was not found on any worker.'
+    });
   }
 
   // A worker has no public dashboard: every request, including static files,
@@ -275,7 +302,7 @@ function createServer() {
 
   // Forward session-specific API calls for sessions owned by Server 2.
   app.use(async (req, res, next) => {
-    if (clusterRole !== 'master' || !workerUrl) return next();
+    if (clusterRole !== 'master' || !workerConfigs.some(worker => worker.url)) return next();
     const match = /^\/api\/sessions\/([A-Za-z0-9_-]{10})(?:\/|$)/.exec(req.path);
     if (!match || store.getState().sessions[match[1]]) return next();
     return proxyWorkerRequest(req, res);
@@ -310,9 +337,9 @@ function createServer() {
   // master has saved them. WhatsApp sessions and auth remain server-local.
   app.use((req, res, next) => {
     const syncPath = /^\/api\/(?:settings|admin\/security|admin\/integrations|commands\/[^/]+\/(?:toggle|policy))$/.test(req.path);
-    if (clusterRole === 'master' && workerUrl && req.method === 'POST' && syncPath) {
+    if (clusterRole === 'master' && workerConfigs.some(worker => worker.url) && req.method === 'POST' && syncPath) {
       res.once('finish', () => {
-        if (res.statusCode < 400) syncWorkerConfig().catch(err => store.log('cluster', 'Server 2 settings sync failed: ' + err.message));
+        if (res.statusCode < 400) syncWorkerConfig().catch(err => store.log('cluster', 'Worker settings sync failed: ' + err.message));
       });
     }
     next();
@@ -375,26 +402,78 @@ function createServer() {
     if (!consumePublicLimit(`create:${ip}`, security.pairCreateLimit || 8, (security.pairCreateWindowMinutes || 60) * 60 * 1000)) {
       return res.status(429).json({ error: 'Too many pairing sessions from this network. Try again later.' });
     }
-    const maxSessions = Math.max(1, Math.min(Number(store.getState().settings.maxSessions) || Number(process.env.MAX_SESSIONS) || 50, 500));
-    if (store.listSessions().length >= maxSessions) {
-      if (clusterRole === 'master' && workerUrl) return proxyWorkerRequest(req, res);
-      return res.status(429).json({ error: 'The bot has reached its session capacity. Contact the owner.' });
+    const local = getLocalServerSnapshot('server-1', process.env.SERVER_NAME || 'Server 1', 'master');
+    const remote = await Promise.all(workerConfigs.filter(worker => worker.url).map(async worker => {
+      try {
+        const response = await fetch(worker.url + '/api/cluster/management', {
+          headers: { authorization: 'Bearer ' + clusterToken },
+          signal: AbortSignal.timeout(8000)
+        });
+        if (!response.ok) throw new Error(worker.name + ' returned ' + response.status);
+        const snapshot = await response.json();
+        return { ...snapshot, id: worker.id, name: worker.name, url: worker.url, online: true };
+      } catch (err) {
+        store.log('cluster', worker.name + ' status check failed: ' + err.message);
+        return null;
+      }
+    }));
+    const candidates = [local, ...remote.filter(Boolean)]
+      .map(server => ({
+        ...server,
+        maxSessions: Math.max(1, Number(server.maxSessions) || Number(local.maxSessions) || 50),
+        reservedSessions: sessionReservations.get(server.id) || 0
+      }))
+      .filter(server => server.online && server.totalSessions + server.reservedSessions < server.maxSessions)
+      .sort((a, b) =>
+        ((a.totalSessions + a.reservedSessions) / a.maxSessions) -
+        ((b.totalSessions + b.reservedSessions) / b.maxSessions)
+      );
+
+    for (const candidate of candidates) {
+      const reserved = sessionReservations.get(candidate.id) || 0;
+      sessionReservations.set(candidate.id, reserved + 1);
+      let sessionId;
+      try {
+        if (candidate.id === 'server-1') {
+          sessionId = wa.createSession(null);
+          // Keep each WhatsApp session's credentials on the server that owns it.
+          store.updateSession(sessionId, {
+            pairingNumberHash: crypto.createHash('sha256').update(number).digest('hex')
+          });
+          await wa.startSession(sessionId);
+          return res.json({ sessionId, server: 'server-1' });
+        }
+
+        const worker = workerConfigs.find(item => item.id === candidate.id);
+        if (!worker?.url) continue;
+        await syncWorkerConfig([worker]);
+        const upstream = await fetch(worker.url + '/api/sessions', {
+          method: 'POST',
+          headers: {
+            authorization: 'Bearer ' + clusterToken,
+            'content-type': 'application/json'
+          },
+          body: JSON.stringify({ number }),
+          signal: AbortSignal.timeout(20000)
+        });
+        const payload = await upstream.json().catch(() => ({}));
+        if (upstream.status === 429 || upstream.status === 503) continue;
+        return res.status(upstream.status).json(payload);
+      } catch (err) {
+        if (candidate.id === 'server-1') {
+          if (sessionId) wa.removeSession(sessionId);
+          store.log('error', `Public session start failed: ${err.message}`);
+          return res.status(500).json({ error: 'Could not start a WhatsApp session. Please try again.' });
+        }
+        store.log('cluster', candidate.name + ' could not accept a new session: ' + err.message);
+      } finally {
+        const remaining = (sessionReservations.get(candidate.id) || 1) - 1;
+        if (remaining > 0) sessionReservations.set(candidate.id, remaining);
+        else sessionReservations.delete(candidate.id);
+      }
     }
-    let sessionId;
-    try {
-      sessionId = wa.createSession(null);
-      // Bind this pending session to the exact number submitted on the pairing page
-      // without storing the phone number itself in the session metadata.
-      store.updateSession(sessionId, {
-        pairingNumberHash: crypto.createHash('sha256').update(number).digest('hex')
-      });
-      await wa.startSession(sessionId);
-      res.json({ sessionId });
-    } catch (err) {
-      if (sessionId) wa.removeSession(sessionId);
-      res.status(500).json({ error: 'Could not start a WhatsApp session. Please try again.' });
-      store.log('error', `Public session start failed: ${err.message}`);
-    }
+
+    return res.status(429).json({ error: 'All three WhatsApp servers have reached their session capacity or are currently unavailable. Please try again later.' });
   });
 
   app.post('/api/sessions/:id/pair', async (req, res) => {
@@ -448,6 +527,7 @@ function createServer() {
     return {
       id, name, role, online: true,
       uptimeMs: Math.round(process.uptime() * 1000),
+      maxSessions: Math.max(1, Math.min(Number(state.settings.maxSessions) || Number(process.env.MAX_SESSIONS) || 50, 500)),
       totalSessions: sessions.length,
       connectedSessions: sessions.filter(item => item.state === 'CONNECTED').length,
       registeredUsers: Object.keys(state.users || {}).length,
@@ -482,51 +562,58 @@ function createServer() {
 
   app.get('/api/cluster/management', (req, res) => {
     if (clusterRole !== 'worker') return res.status(404).json({ error: 'Not found.' });
-    res.json(getLocalServerSnapshot('server-2', process.env.SERVER_NAME || 'Server 2', 'worker'));
+    const serverId = process.env.SERVER_ID === 'server-3' ? 'server-3' : 'server-2';
+    const defaultName = serverId === 'server-3' ? 'Server 3' : 'Server 2';
+    res.json(getLocalServerSnapshot(serverId, process.env.SERVER_NAME || defaultName, 'worker'));
   });
 
   app.get('/api/admin/servers', requireAuth, async (req, res) => {
     const local = getLocalServerSnapshot('server-1', process.env.SERVER_NAME || 'Server 1', 'master');
-    if (clusterRole !== 'master') return res.json({ servers: [local], controlsConfigured: false });
+    if (clusterRole !== 'master') return res.json({ servers: [local], controlsConfigured: false, workerConfigured: false, workerOnline: false });
     const servers = [local];
-    let workerOnline = false;
-    if (workerUrl) {
+    for (const worker of workerConfigs) {
+      if (!worker.url) {
+        servers.push({
+          id: worker.id, name: worker.name, role: 'worker', online: false,
+          uptimeMs: 0, maxSessions: local.maxSessions, totalSessions: 0,
+          connectedSessions: 0, registeredUsers: 0, users: []
+        });
+        continue;
+      }
       try {
-        const upstream = await requestWorker(req, '/api/cluster/management');
-        if (!upstream.ok) throw new Error('Server 2 returned ' + upstream.status);
+        const upstream = await fetch(worker.url + '/api/cluster/management', {
+          headers: { authorization: 'Bearer ' + clusterToken },
+          signal: AbortSignal.timeout(8000)
+        });
+        if (!upstream.ok) throw new Error(worker.name + ' returned ' + upstream.status);
         const remote = await upstream.json();
-        servers.push({ ...remote, id: 'server-2', name: process.env.WORKER_NAME || remote.name || 'Server 2', online: true });
-        workerOnline = true;
+        servers.push({ ...remote, id: worker.id, name: worker.name || remote.name || worker.id, online: true });
       } catch (_) {
         servers.push({
-          id: 'server-2', name: process.env.WORKER_NAME || 'Server 2', role: 'worker',
-          online: false, uptimeMs: 0, totalSessions: 0, connectedSessions: 0,
-          registeredUsers: 0, users: []
+          id: worker.id, name: worker.name, role: 'worker', online: false,
+          uptimeMs: 0, maxSessions: local.maxSessions, totalSessions: 0,
+          connectedSessions: 0, registeredUsers: 0, users: []
         });
       }
-    } else {
-      servers.push({
-        id: 'server-2', name: process.env.WORKER_NAME || 'Server 2', role: 'worker',
-        online: false, uptimeMs: 0, totalSessions: 0, connectedSessions: 0,
-        registeredUsers: 0, users: []
-      });
     }
+    const configuredWorkers = workerConfigs.filter(worker => worker.url);
     res.json({
       servers,
       totalSessions: servers.reduce((sum, item) => sum + item.totalSessions, 0),
       connectedSessions: servers.reduce((sum, item) => sum + item.connectedSessions, 0),
       controlsConfigured: !!(process.env.RAILWAY_API_TOKEN && process.env.SERVER_CONTROL_KEY &&
         process.env.RAILWAY_PROJECT_ID && process.env.RAILWAY_ENVIRONMENT_ID &&
-        process.env.RAILWAY_SERVER1_SERVICE_ID && process.env.RAILWAY_SERVER2_SERVICE_ID),
-      workerConfigured: !!workerUrl,
-      workerOnline
+        process.env.RAILWAY_SERVER1_SERVICE_ID && process.env.RAILWAY_SERVER2_SERVICE_ID &&
+        process.env.RAILWAY_SERVER3_SERVICE_ID),
+      workerConfigured: workerConfigs.every(worker => !!worker.url),
+      workerOnline: configuredWorkers.length === 2 && servers.filter(item => item.role === 'worker' && item.online).length === 2
     });
   });
 
   app.post('/api/admin/servers/:serverId/action', requireAuth, async (req, res) => {
     const serverId = req.params.serverId;
     const action = req.body?.action;
-    if (!['server-1', 'server-2'].includes(serverId)) return res.status(404).json({ error: 'Unknown server.' });
+    if (!['server-1', 'server-2', 'server-3'].includes(serverId)) return res.status(404).json({ error: 'Unknown server.' });
     if (!['restart', 'stop'].includes(action)) return res.status(400).json({ error: 'Choose restart or stop.' });
     const suppliedKey = String(req.headers['x-server-control-key'] || '');
     const expectedKey = String(process.env.SERVER_CONTROL_KEY || '');
@@ -535,7 +622,12 @@ function createServer() {
     if (!expectedKey || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
       return res.status(403).json({ error: 'Server control key is missing or incorrect.' });
     }
-    const serviceId = process.env[serverId === 'server-1' ? 'RAILWAY_SERVER1_SERVICE_ID' : 'RAILWAY_SERVER2_SERVICE_ID'];
+    const serviceVariable = {
+      'server-1': 'RAILWAY_SERVER1_SERVICE_ID',
+      'server-2': 'RAILWAY_SERVER2_SERVICE_ID',
+      'server-3': 'RAILWAY_SERVER3_SERVICE_ID'
+    }[serverId];
+    const serviceId = process.env[serviceVariable];
     if (!serviceId || !process.env.RAILWAY_PROJECT_ID || !process.env.RAILWAY_ENVIRONMENT_ID || !process.env.RAILWAY_API_TOKEN) {
       return res.status(503).json({ error: 'Railway control is not configured. Add the required Railway variables to Server 1.' });
     }
@@ -559,18 +651,27 @@ function createServer() {
 
   // ---------- Session management (owner only) ----------
   app.get('/api/sessions', requireAuth, async (req, res) => {
-    const localSessions = wa.listSessionsWithStatus().map(item => ({ ...item, server: 'server-1' }));
-    if (clusterRole !== 'master' || !workerUrl) return res.json(localSessions);
-    try {
-      const upstream = await requestWorker(req, '/api/sessions');
-      if (!upstream.ok) throw new Error('Server 2 returned ' + upstream.status);
-      const remoteSessions = await upstream.json();
-      res.set('X-Worker-Status', 'online');
-      return res.json(localSessions.concat(remoteSessions.map(item => ({ ...item, server: 'server-2' }))));
-    } catch (_) {
-      res.set('X-Worker-Status', 'offline');
-      return res.json(localSessions);
+    const allSessions = wa.listSessionsWithStatus().map(item => ({ ...item, server: 'server-1' }));
+    if (clusterRole !== 'master') return res.json(allSessions);
+    const results = await Promise.all(workerConfigs.filter(worker => worker.url).map(async worker => {
+      try {
+        const upstream = await fetch(worker.url + '/api/sessions', {
+          headers: { authorization: 'Bearer ' + clusterToken },
+          signal: AbortSignal.timeout(12000)
+        });
+        if (!upstream.ok) throw new Error(worker.name + ' returned ' + upstream.status);
+        const remoteSessions = await upstream.json();
+        return { worker, sessions: Array.isArray(remoteSessions) ? remoteSessions : [], online: true };
+      } catch (error) {
+        return { worker, sessions: [], online: false, error };
+      }
+    }));
+    for (const result of results) {
+      allSessions.push(...result.sessions.map(item => ({ ...item, server: result.worker.id })));
     }
+    const onlineCount = results.filter(result => result.online).length;
+    res.set('X-Worker-Status', onlineCount === results.length ? 'online' : onlineCount ? 'partial' : 'offline');
+    return res.json(allSessions);
   });
 
   app.post('/api/sessions/:id/logout', requireAuth, async (req, res) => {
@@ -613,21 +714,32 @@ function createServer() {
         loadAvg: os.loadavg()
       }
     };
-    if (clusterRole === 'master' && workerUrl) {
-      try {
-        const upstream = await requestWorker(req, '/api/overview');
-        if (!upstream.ok) throw new Error('Server 2 returned ' + upstream.status);
-        const remote = await upstream.json();
-        const remoteSessions = Array.isArray(remote.sessions) ? remote.sessions : [];
-        overview.sessions = overview.sessions.concat(remoteSessions.map(item => ({ ...item, server: 'server-2' })));
-        overview.totalSessions = overview.sessions.length;
-        overview.connectedSessions = overview.sessions.filter(item => item.state === 'CONNECTED').length;
-        overview.workers = [{ name: 'server-1', online: true }, { name: 'server-2', online: true }];
-      } catch (_) {
-        overview.workers = [{ name: 'server-1', online: true }, { name: 'server-2', online: false }];
+    if (clusterRole === 'master') {
+      overview.workers = [{ name: process.env.SERVER_NAME || 'Server 1', id: 'server-1', online: true }];
+      for (const worker of workerConfigs) {
+        if (!worker.url) {
+          overview.workers.push({ name: worker.name, id: worker.id, online: false });
+          continue;
+        }
+        try {
+          const upstream = await fetch(worker.url + '/api/overview', {
+            headers: { authorization: 'Bearer ' + clusterToken },
+            signal: AbortSignal.timeout(12000)
+          });
+          if (!upstream.ok) throw new Error(worker.name + ' returned ' + upstream.status);
+          const remote = await upstream.json();
+          const remoteSessions = Array.isArray(remote.sessions) ? remote.sessions : [];
+          overview.sessions.push(...remoteSessions.map(item => ({ ...item, server: worker.id })));
+          overview.workers.push({ name: worker.name, id: worker.id, online: true });
+        } catch (_) {
+          overview.workers.push({ name: worker.name, id: worker.id, online: false });
+        }
       }
+      overview.totalSessions = overview.sessions.length;
+      overview.connectedSessions = overview.sessions.filter(item => item.state === 'CONNECTED').length;
     } else {
-      overview.workers = [{ name: clusterRole === 'worker' ? 'server-2' : 'server-1', online: true }];
+      const serverId = process.env.SERVER_ID === 'server-3' ? 'server-3' : 'server-2';
+      overview.workers = [{ name: process.env.SERVER_NAME || (serverId === 'server-3' ? 'Server 3' : 'Server 2'), id: serverId, online: true }];
     }
     res.json(overview);
   });
