@@ -34,8 +34,9 @@
         '<div class="' + (online ? 'server-online' : 'server-offline') + '"><strong>● ' + (online ? 'ONLINE' : 'OFFLINE') + '</strong></div>' +
         '<p class="server-meta">Role: ' + esc(server.role || 'server') +
         '<br>Uptime: ' + (online ? esc(duration(server.uptimeMs)) : '—') +
-        '<br>WhatsApp users: ' + Number(server.totalSessions || 0) +
+        '<br>WhatsApp users: ' + Number(server.totalSessions || 0) + ' / ' + Number(server.maxSessions || 0) +
         '<br>Connected: ' + Number(server.connectedSessions || 0) +
+        '<br>Persistent storage: ' + (server.storage ? esc(server.storage.usedMB) + ' MB / ' + esc(server.storage.totalMB) + ' MB (' + esc(server.storage.percentUsed) + '% used)' : '—') +
         '<br>Registered bot profiles: ' + Number(server.registeredUsers || 0) + '</p>' +
         '<div class="server-actions">' +
         '<button type="button" class="server-restart" data-server="' + esc(server.id) + '" ' + (!serviceConfigured ? 'disabled title="Railway control is not configured"' : '') + '>↻ Restart</button>' +
@@ -52,7 +53,7 @@
         '<td><span class="status-pill status-' + state + '">' + esc(user.state || 'UNKNOWN') + '</span></td>' +
         '<td><button type="button" class="server-user-logout secondary" data-id="' + esc(user.sessionId) + '" style="width:auto;padding:7px 10px">Log out</button> ' +
         '<button type="button" class="server-user-remove secondary" data-id="' + esc(user.sessionId) + '" style="width:auto;padding:7px 10px">Remove</button></td></tr>';
-    }).join('') : '<tr><td colspan="5" class="muted-cell">No paired WhatsApp users are currently visible. Check Server 2 configuration and refresh.</td></tr>';
+    }).join('') : '<tr><td colspan="5" class="muted-cell">No paired WhatsApp users are currently visible. Check the worker-server configuration and refresh.</td></tr>';
 
     $('serverCards').querySelectorAll('.server-restart').forEach(button => button.addEventListener('click', () => runServerAction(button, 'restart')));
     $('serverCards').querySelectorAll('.server-stop').forEach(button => button.addEventListener('click', () => runServerAction(button, 'stop')));

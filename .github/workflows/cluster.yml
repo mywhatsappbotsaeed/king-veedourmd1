@@ -1,0 +1,34 @@
+name: Three-server cluster tests
+
+on:
+  pull_request:
+    paths:
+      - 'src/server.js'
+      - 'test/cluster.test.js'
+      - '.github/workflows/cluster.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/server.js'
+      - 'test/cluster.test.js'
+      - '.github/workflows/cluster.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  cluster:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.18
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run three-server integration tests
+        run: node --test test/cluster.test.js
+      - name: Build deployment container
+        run: docker build --tag king-veedour-md:cluster-test .
