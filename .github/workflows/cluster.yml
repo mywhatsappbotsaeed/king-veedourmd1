@@ -29,6 +29,6 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
       - name: Run three-server integration tests
-        run: node --test test/cluster.test.js
+        run: node --test test/cluster.test.js test/media-server.test.js
       - name: Build deployment container
         run: docker build --tag king-veedour-md:cluster-test .
