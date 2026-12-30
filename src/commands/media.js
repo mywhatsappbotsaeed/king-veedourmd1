@@ -107,8 +107,6 @@ async function makeVideoFromSticker(buffer) {
   const input = path.join(dir, 'input.png');
   const output = path.join(dir, 'output.mp4');
   try {
-    // Decode the sticker with Sharp first. This also handles animated WebP
-    // safely by taking its first frame instead of letting FFmpeg loop forever.
     const frame = await sharp(buffer, { animated: false, failOn: 'none' })
       .rotate()
       .resize(512, 512, {
@@ -193,7 +191,6 @@ function register(register) {
       }
     }
   });
-
 
   register('tovid', {
     category: 'MEDIA',
@@ -304,16 +301,22 @@ function register(register) {
       }
 
       try {
-        const target = { key: fullQuoted.key, message: inner };
-        const buffer = await downloadMediaMessage(
-          target,
-          'buffer',
-          {},
-          {
-            logger: sock.logger,
-            reuploadRequest: sock.updateMediaMessage
-          }
-        );
+        let buffer;
+        try {
+          buffer = await downloadMediaMessage(
+            fullQuoted,
+            'buffer',
+            {},
+            { logger: sock.logger, reuploadRequest: sock.updateMediaMessage }
+          );
+        } catch (_) {
+          buffer = await downloadMediaMessage(
+            { key: fullQuoted.key, message: inner },
+            'buffer',
+            {},
+            { logger: sock.logger, reuploadRequest: sock.updateMediaMessage }
+          );
+        }
 
         if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
           throw new Error('WhatsApp returned an empty media file.');
@@ -384,7 +387,6 @@ function register(register) {
       });
     }
   });
-
 }
 
 module.exports = { register };
