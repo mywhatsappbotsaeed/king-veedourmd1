@@ -139,6 +139,32 @@ async function makeVideoFromSticker(buffer) {
   }
 }
 
+async function processOnMediaServer(operation, buffer, localProcessor) {
+  const baseUrl = String(process.env.MEDIA_API_URL || '').replace(/\/+$/, '');
+  const token = String(process.env.MEDIA_API_TOKEN || '');
+  if (!baseUrl || !token) return localProcessor(buffer);
+
+  try {
+    const response = await fetch(baseUrl + '/api/process/' + operation, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + token,
+        'content-type': 'application/octet-stream'
+      },
+      body: buffer,
+      signal: AbortSignal.timeout(100000)
+    });
+    if (!response.ok) throw new Error('Server 3 returned HTTP ' + response.status + '.');
+    const result = Buffer.from(await response.arrayBuffer());
+    if (!result.length) throw new Error('Server 3 returned an empty converted file.');
+    console.log('[media] ' + operation + ' processed by Server 3 (' + result.length + ' bytes).');
+    return result;
+  } catch (error) {
+    console.warn('[media] Server 3 processor unavailable; using local fallback:', error.message);
+    return localProcessor(buffer);
+  }
+}
+
 function register(register) {
   register('sticker', {
     category: 'MEDIA',
@@ -174,9 +200,11 @@ function register(register) {
           throw new Error('This file is larger than the 15 MB sticker input limit.');
         }
 
-        const sticker = video
-          ? await makeAnimatedSticker(buffer)
-          : await makeImageSticker(buffer);
+        const sticker = await processOnMediaServer(
+          video ? 'sticker-video' : 'sticker-image',
+          buffer,
+          video ? makeAnimatedSticker : makeImageSticker
+        );
 
         await sock.sendMessage(jid, {
           sticker,
@@ -235,7 +263,7 @@ function register(register) {
 
         stage = 'converting sticker to MP4';
         console.log('[tovid] Download complete (' + buffer.length + ' bytes); conversion started');
-        const video = await makeVideoFromSticker(buffer);
+        const video = await processOnMediaServer('to-video', buffer, makeVideoFromSticker);
         if (!video?.length) throw new Error('The converted video is empty.');
 
         stage = 'sending MP4 video';
@@ -273,7 +301,7 @@ function register(register) {
         return sock.sendMessage(jid, { text: box('USAGE', [toMonospace('REPLY TO A STICKER WITH .toimg')]) }, { quoted: msg });
       }
       const buffer = await downloadMediaMessage(target, 'buffer', {});
-      const png = await sharp(buffer).png().toBuffer();
+      const png = await processOnMediaServer('to-image', buffer, input => sharp(input).png().toBuffer());
       await sock.sendMessage(jid, { image: png }, { quoted: msg });
     }
   });

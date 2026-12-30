@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const store = require('./store');
 const wa = require('./whatsapp');
 const { listCommands, registry } = require('./commands');
+const { canAcceptNewSessions } = require('./session-allocation');
 
 const UPLOAD_DIR = path.join(path.dirname(process.env.DB_FILE || path.join(__dirname, '..', 'data', 'store.json')), 'uploads');
 
@@ -425,7 +426,7 @@ function createServer() {
         maxSessions: Math.max(1, Number(local.maxSessions) || 50),
         reservedSessions: sessionReservations.get(server.id) || 0
       }))
-      .filter(server => server.online && server.totalSessions + server.reservedSessions < server.maxSessions)
+      .filter(canAcceptNewSessions)
       .sort((a, b) =>
         ((a.totalSessions + a.reservedSessions) / a.maxSessions) -
         ((b.totalSessions + b.reservedSessions) / b.maxSessions)
@@ -545,6 +546,7 @@ function createServer() {
       id, name, role, online: true,
       uptimeMs: Math.round(process.uptime() * 1000),
       maxSessions: Math.max(1, Math.min(Number(state.settings.maxSessions) || Number(process.env.MAX_SESSIONS) || 50, 500)),
+      acceptsNewSessions: process.env.SESSION_ALLOCATION_DISABLED !== 'true',
       storage,
       totalSessions: sessions.length,
       connectedSessions: sessions.filter(item => item.state === 'CONNECTED').length,
