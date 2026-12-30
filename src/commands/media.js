@@ -140,7 +140,7 @@ async function makeVideoFromSticker(buffer) {
 }
 
 async function processOnMediaServer(operation, buffer, localProcessor) {
-  const baseUrl = String(process.env.MEDIA_API_URL || '').replace(/\\/+$/, '');
+  const baseUrl = String(process.env.MEDIA_API_URL || '').replace(/\/+$/, '');
   const token = String(process.env.MEDIA_API_TOKEN || '');
   if (!baseUrl || !token) return localProcessor(buffer);
 
