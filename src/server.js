@@ -1303,6 +1303,14 @@ function createServer() {
           signal: AbortSignal.timeout(20000)
         });
         const payload = await upstream.text();
+        if (upstream.ok) {
+          // Server 3 owns the image file; publish a URL through Server 1 so
+          // every WhatsApp worker can fetch the same menu picture at send time.
+          const publicBaseUrl = String(process.env.PUBLIC_APP_URL || (req.protocol + '://' + req.get('host'))).replace(/\\/+$/, '');
+          const pictureUrl = publicBaseUrl + '/uploads/menu-picture.' + ext + '?v=' + Date.now();
+          store.updateSettings({ botPicturePath: '', botPictureUrl: pictureUrl });
+          syncWorkerConfig().catch(err => store.log('cluster', 'Menu picture URL sync failed: ' + err.message));
+        }
         res.status(upstream.status);
         res.type(upstream.headers.get('content-type') || 'application/json');
         return res.send(payload);
