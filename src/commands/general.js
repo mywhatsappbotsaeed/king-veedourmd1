@@ -222,7 +222,7 @@ function register(register) {
         // Bot name and menu picture are configured globally in the owner dashboard.
         botName: globalSettings.botName || sessionSettings.botName || 'KING VEEDOUR MD',
         botPicturePath: globalSettings.botPicturePath || sessionSettings.botPicturePath || '',
-        botPictureUrl: globalSettings.botPictureUrl || sessionSettings.botPictureUrl || ''
+        botPictureUrl: globalSettings.botPictureUrl || sessionSettings.botPictureUrl || process.env.BOT_PICTURE_URL || ''
       };
       const { stats } = store.getState();
       const cmds = listCommands().filter((c) => c.enabled);
