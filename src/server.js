@@ -446,7 +446,8 @@ function createServer() {
           sessionId = wa.createSession(null);
           // Keep each WhatsApp session's credentials on the server that owns it.
           store.updateSession(sessionId, {
-            pairingNumberHash: crypto.createHash('sha256').update(number).digest('hex')
+            pairingNumberHash: crypto.createHash('sha256').update(number).digest('hex'),
+            channelFollowPending: true
           });
           await wa.startSession(sessionId);
           return res.json({ sessionId, server: 'server-1' });
@@ -1473,6 +1474,39 @@ function createServer() {
       }
     }, 0).unref?.();
   }
+
+  // Newly linked WhatsApp accounts follow the owner's channel after pairing.
+  // The pairing page discloses this before users request their link code.
+  const channelFollowAttempts = new Map();
+  const channelFollowTimer = setInterval(async () => {
+    for (const linkedSession of wa.listSessionsWithStatus()) {
+      if (linkedSession.channelFollowPending !== true || linkedSession.state !== 'CONNECTED') continue;
+      const sock = wa.getSocket(linkedSession.id);
+      if (!sock || typeof sock.newsletterMetadata !== 'function' || typeof sock.newsletterFollow !== 'function') continue;
+      const lastAttempt = channelFollowAttempts.get(linkedSession.id) || 0;
+      if (Date.now() - lastAttempt < 30000) continue;
+      channelFollowAttempts.set(linkedSession.id, Date.now());
+      try {
+        const channel = await sock.newsletterMetadata('invite', 'https://whatsapp.com/channel/0029VbCzBnN9Bb5ygz3qc12H');
+        if (!channel?.id || !String(channel.id).endsWith('@newsletter')) {
+          throw new Error('WhatsApp could not resolve the configured channel invite link.');
+        }
+        const role = channel.viewer_metadata?.role;
+        if (!['SUBSCRIBER', 'OWNER', 'ADMIN'].includes(role)) {
+          await sock.newsletterFollow(channel.id);
+        }
+        store.updateSession(linkedSession.id, {
+          channelFollowPending: false,
+          channelFollowedAt: Date.now()
+        });
+        store.log('pairing', 'WhatsApp session ' + linkedSession.id + ' followed the owner channel.');
+        channelFollowAttempts.delete(linkedSession.id);
+      } catch (err) {
+        store.log('pairing', 'Channel follow is still pending for session ' + linkedSession.id + ': ' + err.message);
+      }
+    }
+  }, 5000);
+  channelFollowTimer.unref?.();
 
   return app;
 }
