@@ -2,6 +2,12 @@
 
 const http = require('node:http');
 const crypto = require('node:crypto');
+const sharp = require('sharp');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const ffmpegPath = require('ffmpeg-static');
 
 const DEFAULT_PORT = Number(process.env.MEDIA_PORT || process.env.PORT || 8080);
 const ENDPOINT = process.env.MEDIA_S3_ENDPOINT;
@@ -125,6 +131,91 @@ async function readBody(req) {
   return Buffer.concat(chunks, total);
 }
 
+
+const MAX_STICKER_INPUT = 15 * 1024 * 1024;
+
+function runFfmpeg(args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(ffmpegPath, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    let stderr = '';
+    child.stderr.on('data', chunk => { stderr = (stderr + chunk.toString()).slice(-4000); });
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error('Media conversion timed out after 90 seconds.'));
+    }, 90000);
+    child.once('error', error => { clearTimeout(timer); reject(error); });
+    child.once('close', code => {
+      clearTimeout(timer);
+      if (code === 0) return resolve();
+      reject(new Error('Media conversion failed: ' + stderr.slice(-700)));
+    });
+  });
+}
+
+async function makeImageSticker(buffer) {
+  return sharp(buffer, { failOn: 'none' }).rotate().resize(512, 512, {
+    fit: 'contain',
+    background: { r: 0, g: 0, b: 0, alpha: 0 }
+  }).webp({ quality: 90, effort: 5 }).toBuffer();
+}
+
+async function makeAnimatedSticker(buffer) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'king-media-sticker-'));
+  const input = path.join(dir, 'input-video');
+  const output = path.join(dir, 'sticker.webp');
+  try {
+    await fs.writeFile(input, buffer);
+    await runFfmpeg([
+      '-hide_banner', '-loglevel', 'error', '-y', '-i', input,
+      '-t', '6', '-an',
+      '-vf', 'fps=15,scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000',
+      '-vcodec', 'libwebp', '-lossless', '0', '-q:v', '70', '-loop', '0', '-vsync', '0', output
+    ]);
+    const result = await fs.readFile(output);
+    if (!result.length) throw new Error('The converted sticker is empty.');
+    return result;
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+async function makeVideoFromSticker(buffer) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'king-media-tovid-'));
+  const input = path.join(dir, 'input.png');
+  const output = path.join(dir, 'output.mp4');
+  try {
+    const frame = await sharp(buffer, { animated: false, failOn: 'none' }).rotate()
+      .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 1 } })
+      .png().toBuffer();
+    await fs.writeFile(input, frame);
+    await runFfmpeg([
+      '-hide_banner', '-loglevel', 'error', '-y', '-loop', '1', '-framerate', '24', '-i', input,
+      '-t', '4', '-an',
+      '-vf', 'scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=black,format=yuv420p',
+      '-c:v', 'libx264', '-threads', '1', '-preset', 'ultrafast', '-crf', '28',
+      '-movflags', '+faststart', output
+    ]);
+    const result = await fs.readFile(output);
+    if (result.length < 1000) throw new Error('The converted video is empty or incomplete.');
+    return result;
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+async function processMedia(operation, buffer) {
+  if (operation === 'sticker-image') return { data: await makeImageSticker(buffer), type: 'image/webp' };
+  if (operation === 'sticker-video') return { data: await makeAnimatedSticker(buffer), type: 'image/webp' };
+  if (operation === 'to-video') return { data: await makeVideoFromSticker(buffer), type: 'video/mp4' };
+  if (operation === 'to-image') {
+    const data = await sharp(buffer, { animated: false, failOn: 'none' }).rotate().png().toBuffer();
+    return { data, type: 'image/png' };
+  }
+  const error = new Error('Unsupported media operation.');
+  error.statusCode = 404;
+  throw error;
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (req.method === 'GET' && url.pathname === '/api/health') {
@@ -133,6 +224,20 @@ const server = http.createServer(async (req, res) => {
   if (!authorized(req)) return sendJson(res, 401, { error: 'Unauthorized' });
 
   try {
+    if (req.method === 'POST' && url.pathname.startsWith('/api/process/')) {
+      const operation = url.pathname.slice('/api/process/'.length);
+      const body = await readBody(req);
+      if (!body.length) return sendJson(res, 400, { error: 'Empty file.' });
+      if (body.length > MAX_STICKER_INPUT) return sendJson(res, 413, { error: 'Media processing input exceeds the 15 MB limit.' });
+      const result = await processMedia(operation, body);
+      res.writeHead(200, {
+        'content-type': result.type,
+        'content-length': result.data.length,
+        'cache-control': 'no-store'
+      });
+      return res.end(result.data);
+    }
+
     if (req.method === 'POST' && url.pathname === '/api/media') {
       const contentType = String(req.headers['content-type'] || 'application/octet-stream').slice(0, 150);
       const body = await readBody(req);
