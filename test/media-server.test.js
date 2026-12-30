@@ -73,7 +73,7 @@ test('Server 3 runs a private media API and reports it in worker health', { time
       body: inputImage
     });
     assert.equal(convertedSticker.status, 200);
-    assert.match(convertedSticker.headers.get('content-type') || '', /image\\/webp/);
+    assert.match(convertedSticker.headers.get('content-type') || '', /image\/webp/);
     assert.ok(Buffer.from(await convertedSticker.arrayBuffer()).length > 0);
 
     const workerUrl = 'http://127.0.0.1:' + workerServer.address().port;
