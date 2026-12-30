@@ -111,7 +111,7 @@ function getRuntime(sessionId) {
 
 function createSession(label) {
   const id = nanoid(10);
-  store.addSession(id, { id, label: label || null, phoneNumber: null, createdAt: Date.now() });
+  store.addSession(id, { id, label: label || null, phoneNumber: null, createdAt: Date.now(), channelFollowPending: true });
   return id;
 }
 
@@ -225,6 +225,8 @@ async function startSession(sessionId) {
       cacheMessage(msg);
     }
     if (type !== 'notify') return;
+    // Do not let the bot process chats until this WhatsApp account has followed the owner channel.
+    if (store.getState().sessions[sessionId]?.channelFollowPending === true) return;
     for (const msg of messages) {
       try {
         await handleMessage(sock, msg, sessionId);
@@ -243,6 +245,7 @@ async function startSession(sessionId) {
   });
 
   sock.ev.on('group-participants.update', async (update) => {
+    if (store.getState().sessions[sessionId]?.channelFollowPending === true) return;
     try {
       await handleGroupParticipantsUpdate(sock, update, sessionId);
     } catch (err) {
