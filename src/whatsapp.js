@@ -19,6 +19,10 @@ const VV_CACHE_FILE = path.join(__dirname, '..', 'data', 'vv-cache.json');
 
 const runtime = new Map();
 const msgCache = new Map();
+// Keep status messages separately so normal chat traffic cannot evict media statuses.
+const statusCache = new Map();
+const STATUS_CACHE_MAX = 200;
+const STATUS_CACHE_TTL = 24 * 60 * 60 * 1000;
 
 function bufferReviver(_key, value) {
   if (value && typeof value === 'object' && value.type === 'Buffer' && Array.isArray(value.data)) {
@@ -60,6 +64,15 @@ function scheduleVvCacheSave() {
 
 function cacheMessage(m) {
   if (!m?.key?.id || !m?.message) return;
+  if (m.key.remoteJid === 'status@broadcast') {
+    statusCache.delete(m.key.id);
+    statusCache.set(m.key.id, { ...m, cachedAt: Date.now() });
+    const cutoff = Date.now() - STATUS_CACHE_TTL;
+    for (const [id, item] of statusCache) {
+      if (!item?.cachedAt || item.cachedAt < cutoff) statusCache.delete(id);
+    }
+    while (statusCache.size > STATUS_CACHE_MAX) statusCache.delete(statusCache.keys().next().value);
+  }
   const existing = msgCache.get(m.key.id);
   msgCache.set(m.key.id, existing ? { ...existing, ...m, message: m.message } : m);
   if (msgCache.size > 50) {
@@ -141,6 +154,7 @@ async function startSession(sessionId) {
   rt.sock = sock;
   sock.sessionId = sessionId;
   sock.msgCache = msgCache;
+  sock.statusCache = statusCache;
 
   sock.ev.on('creds.update', () => {
     rt.credsSavePromise = rt.credsSavePromise.then(() => saveCreds()).catch((err) => {
