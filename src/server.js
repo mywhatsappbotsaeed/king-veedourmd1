@@ -298,6 +298,24 @@ function createServer() {
     }
   }));
   app.use(express.static(path.join(__dirname, '..', 'public')));
+  // Server 1 reads menu pictures from Server 3, which has the available upload storage.
+  app.get(/^\/uploads\/menu-picture\.(png|jpg|jpeg|webp)$/, async (req, res, next) => {
+    if (clusterRole !== 'master') return next();
+    const mediaWorker = workerConfigs.find(worker => worker.id === 'server-3');
+    if (!mediaWorker?.url || !clusterToken) return next();
+    try {
+      const upstream = await fetch(mediaWorker.url + req.path, {
+        headers: { authorization: 'Bearer ' + clusterToken },
+        signal: AbortSignal.timeout(12000)
+      });
+      if (!upstream.ok) return next();
+      const payload = Buffer.from(await upstream.arrayBuffer());
+      res.set('content-type', upstream.headers.get('content-type') || 'application/octet-stream');
+      return res.send(payload);
+    } catch (_) {
+      return next();
+    }
+  });
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
   app.use('/uploads', express.static(UPLOAD_DIR));
 
@@ -1266,6 +1284,32 @@ function createServer() {
     const isWebp = buffer.length >= 12 && buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP';
     if ((mime === 'image/png' && !isPng) || ((mime === 'image/jpeg' || mime === 'image/jpg') && !isJpeg) || (mime === 'image/webp' && !isWebp)) {
       return res.status(400).json({ error: 'The selected file does not match its image type.' });
+    }
+
+    // Send menu-picture writes to Server 3 so Server 1's nearly-full volume is not used.
+    if (clusterRole === 'master') {
+      const mediaWorker = workerConfigs.find(worker => worker.id === 'server-3');
+      if (!mediaWorker?.url || !clusterToken) {
+        return res.status(503).json({ error: 'Server 3 upload storage is not configured.' });
+      }
+      try {
+        const upstream = await fetch(mediaWorker.url + '/api/settings/menu-picture', {
+          method: 'POST',
+          headers: {
+            authorization: 'Bearer ' + clusterToken,
+            'content-type': mime
+          },
+          body: buffer,
+          signal: AbortSignal.timeout(20000)
+        });
+        const payload = await upstream.text();
+        res.status(upstream.status);
+        res.type(upstream.headers.get('content-type') || 'application/json');
+        return res.send(payload);
+      } catch (err) {
+        store.log('error', 'Server 3 menu picture upload failed: ' + err.message);
+        return res.status(503).json({ error: 'Server 3 upload storage is unavailable. Please try again.' });
+      }
     }
 
     const filePath = path.join(UPLOAD_DIR, `menu-picture.${ext}`);
