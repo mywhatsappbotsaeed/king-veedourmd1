@@ -107,6 +107,8 @@ test('user bans, command roles and cooldown policies are enforced', async () => 
   const { handleMessage } = require('../src/commands');
   const { isOwner } = require('../src/commands/general');
   const sessionId = 'policytest1';
+  const originalStartedAt = store.getState().stats.startedAt;
+  store.getState().stats.startedAt = Date.now() - 3_661_000;
   const userId = '2348012345678@s.whatsapp.net';
   store.addSession(sessionId, { id: sessionId });
   store.updateSessionSettings(sessionId, { mode: 'public', ownerNumber: '2348099999999' });
@@ -157,6 +159,7 @@ test('user bans, command roles and cooldown policies are enforced', async () => 
     await handleMessage(sock, msg, sessionId);
     assert.ok(sent.some(x => String(x.text || '').includes(toMonospace('daily limit'))));
   } finally {
+    store.getState().stats.startedAt = originalStartedAt;
     store.removeSession(sessionId);
     delete store.getState().users[userId];
     delete store.getState().commandPolicies.ping;
@@ -228,7 +231,7 @@ test('bug protection command is owner-controlled and registered', async () => {
 
 test('uptime formatter includes days and omits zero-valued units', () => {
   const { fmtDuration } = require('../src/commands/general');
-  assert.equal(fmtDuration(86400 + 21 * 3600 + 25 * 1000), '1D 21H 25s');
-  assert.equal(fmtDuration(2 * 86400 + 5 * 3600 + 30 * 60 * 1000 + 12 * 1000), '2D 5H 30M 12s');
-  assert.equal(fmtDuration(45 * 60 * 1000 + 20 * 1000), '45M 20s');
+  assert.equal(fmtDuration((86400 + 21 * 3600 + 25) * 1000), '1D 21H 25s');
+  assert.equal(fmtDuration((2 * 86400 + 5 * 3600 + 30 * 60 + 12) * 1000), '2D 5H 30M 12s');
+  assert.equal(fmtDuration((45 * 60 + 20) * 1000), '45M 20s');
 });
