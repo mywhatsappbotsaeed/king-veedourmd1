@@ -355,20 +355,7 @@ function createServer() {
       return res.status(429).json({ error: 'Too many login attempts. Wait 15 minutes and try again.' });
     }
 
-    const { password } = req.body || {};
-    const configuredPassword = process.env.ADMIN_PASSWORD;
-    if (!configuredPassword) {
-      return res.status(503).json({ error: 'Dashboard login is not configured. Set ADMIN_PASSWORD.' });
-    }
-    const safeEqual = (left, right) => {
-      const a = Buffer.from(String(left ?? ''));
-      const b = Buffer.from(String(right ?? ''));
-      return a.length === b.length && crypto.timingSafeEqual(a, b);
-    };
-    if (!safeEqual(password, configuredPassword)) {
-      return res.status(401).json({ error: 'Invalid password.' });
-    }
-
+    // Passwordless owner dashboard access was explicitly requested.
     publicLimits.delete(limitKey);
     req.session.regenerate(err => {
       if (err) return res.status(500).json({ error: 'Could not create a secure dashboard session.' });
