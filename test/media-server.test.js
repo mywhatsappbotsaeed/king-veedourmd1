@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const sharp = require('sharp');
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'king-veedour-media-'));
 process.env.DB_FILE = path.join(tempDir, 'store.json');
@@ -59,6 +60,21 @@ test('Server 3 runs a private media API and reports it in worker health', { time
       body: Buffer.from('test')
     });
     assert.equal(unauthorized.status, 401);
+
+    const inputImage = await sharp({
+      create: { width: 16, height: 16, channels: 3, background: { r: 255, g: 0, b: 0 } }
+    }).png().toBuffer();
+    const convertedSticker = await fetch(mediaUrl + '/api/process/sticker-image', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer test-media-api-token',
+        'content-type': 'application/octet-stream'
+      },
+      body: inputImage
+    });
+    assert.equal(convertedSticker.status, 200);
+    assert.match(convertedSticker.headers.get('content-type') || '', /image\\/webp/);
+    assert.ok(Buffer.from(await convertedSticker.arrayBuffer()).length > 0);
 
     const workerUrl = 'http://127.0.0.1:' + workerServer.address().port;
     const workerHealth = await fetch(workerUrl + '/api/health');
