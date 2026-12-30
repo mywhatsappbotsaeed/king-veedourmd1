@@ -286,7 +286,7 @@ function createServer() {
   app.use(session({
     name: 'kingveedour.sid',
     secret: process.env.SESSION_SECRET || DEV_SESSION_SECRET,
-    store: new FileSessionStore(SESSION_DIR),
+    // Keep dashboard login sessions in memory so a full persistent volume cannot block owner login.
     resave: false,
     saveUninitialized: false,
     rolling: true,
