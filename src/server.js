@@ -1257,7 +1257,7 @@ function createServer() {
   // ---------- Menu picture upload ----------
   app.post('/api/settings/menu-picture', requireAuth,
     express.raw({ type: ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'], limit: '8mb' }),
-    (req, res) => {
+    async (req, res) => {
     let buffer;
     let mime;
     if (Buffer.isBuffer(req.body) && req.body.length) {
