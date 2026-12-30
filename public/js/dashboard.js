@@ -15,10 +15,9 @@ async function checkSession() {
 }
 
 document.getElementById('loginBtn').addEventListener('click', async () => {
-  const password = document.getElementById('loginPass').value;
-  const res = await fetch('/api/login', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password})});
+  const res = await fetch('/api/login', {method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
   if (res.ok) checkSession();
-  else document.getElementById('loginError').textContent = 'Invalid password.';
+  else document.getElementById('loginError').textContent = 'Could not open dashboard. Please try again.';
 });
 
 function initDashboard() {
