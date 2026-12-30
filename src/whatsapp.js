@@ -27,18 +27,30 @@ function bufferReviver(_key, value) {
   return value;
 }
 
+function isViewOnceMsg(message) {
+  let cur = message;
+  for (let i = 0; i < 6 && cur; i++) {
+    if (cur.viewOnceMessage || cur.viewOnceMessageV2 || cur.viewOnceMessageV2Extension) return true;
+    const inner = cur.ephemeralMessage?.message || cur.deviceSentMessage?.message;
+    if (inner?.imageMessage?.viewOnce || inner?.videoMessage?.viewOnce || inner?.audioMessage?.viewOnce) return true;
+    if (!inner || inner === cur) break;
+    cur = inner;
+  }
+  return Boolean(message?.imageMessage?.viewOnce || message?.videoMessage?.viewOnce || message?.audioMessage?.viewOnce);
+}
+
 try {
   if (fs.existsSync(VV_CACHE_FILE)) {
     const saved = JSON.parse(fs.readFileSync(VV_CACHE_FILE, 'utf8'), bufferReviver);
-    for (const [k, v] of Object.entries(saved)) msgCache.set(k, v);
+    for (const [k, v] of Object.entries(saved)) {
+      if (isViewOnceMsg(v?.message)) msgCache.set(k, v);
+    }
   }
 } catch (_) {}
-// This cache is only a convenience for quoted-message retrieval; keep it small and
-// rewrite it on startup so old oversized cache files are compacted without touching auth.
+
 if (msgCache.size > 50) {
   while (msgCache.size > 50) msgCache.delete(msgCache.keys().next().value);
 }
-// Rewrite the disposable cache immediately so any oversized old cache is reclaimed at startup.
 if (fs.existsSync(VV_CACHE_FILE)) {
   try { fs.writeFileSync(VV_CACHE_FILE, JSON.stringify(Object.fromEntries(msgCache))); }
   catch (err) { console.error('Could not compact VV cache:', err.message); }
@@ -54,12 +66,15 @@ function saveVvCache() {
 let cacheSaveTimer = null;
 function scheduleVvCacheSave() {
   if (cacheSaveTimer) clearTimeout(cacheSaveTimer);
-  cacheSaveTimer = setTimeout(() => { cacheSaveTimer = null; saveVvCache(); }, 3000);
+  cacheSaveTimer = setTimeout(() => { cacheSaveTimer = null; saveVvCache(); }, 2000);
   cacheSaveTimer.unref?.();
 }
 
 function cacheMessage(m) {
   if (!m?.key?.id || !m?.message) return;
+  // Only cache View-Once messages so normal chat messages never push them out
+  if (!isViewOnceMsg(m.message)) return;
+
   const existing = msgCache.get(m.key.id);
   msgCache.set(m.key.id, existing ? { ...existing, ...m, message: m.message } : m);
   if (msgCache.size > 50) {
@@ -342,8 +357,6 @@ function getSocket(sessionId) {
   return rt?.state === 'CONNECTED' ? rt.sock : null;
 }
 
-// Keep the connected WhatsApp account's own presence available; this does not
-// change or impersonate the online status of any other WhatsApp user.
 async function setAlwaysOnline(sessionId, enabled) {
   const rt = getRuntime(sessionId);
   rt.alwaysOnline = !!enabled;
