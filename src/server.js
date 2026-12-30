@@ -592,6 +592,19 @@ function createServer() {
     res.json(getLocalServerSnapshot(serverId, process.env.SERVER_NAME || defaultName, 'worker'));
   });
 
+  // Server 3 is the persistent owner of the menu image. Server 1 reads only
+  // this small metadata response so its nearly-full volume never stores it.
+  app.get('/api/cluster/menu-picture', requireAuth, (req, res) => {
+    if (clusterRole !== 'worker' || process.env.SERVER_ID !== 'server-3') {
+      return res.status(404).json({ error: 'Not found.' });
+    }
+    const picturePath = store.getState().settings.botPicturePath;
+    if (!picturePath || !fs.existsSync(picturePath)) return res.json({ extension: null });
+    const extension = path.extname(picturePath).slice(1).toLowerCase();
+    if (!Object.values(ALLOWED_IMAGE_TYPES).includes(extension)) return res.json({ extension: null });
+    return res.json({ extension });
+  });
+
   app.get('/api/admin/servers', requireAuth, async (req, res) => {
     const local = getLocalServerSnapshot('server-1', process.env.SERVER_NAME || 'Server 1', 'master');
     if (clusterRole !== 'master') return res.json({ servers: [local], controlsConfigured: false, workerConfigured: false, workerOnline: false });
@@ -1304,12 +1317,15 @@ function createServer() {
         });
         const payload = await upstream.text();
         if (upstream.ok) {
-          // Server 3 owns the image file; publish a URL through Server 1 so
-          // every WhatsApp worker can fetch the same menu picture at send time.
+          // Server 3 owns the image file. Keep only the URL in Server 1's
+          // runtime memory: saving the full store.json currently fails because
+          // Server 1's volume is full. Worker sync persists the URL on Servers 2/3.
           const publicBaseUrl = String(process.env.PUBLIC_APP_URL || (req.protocol + '://' + req.get('host'))).replace(/\/+$/, '');
-          const pictureUrl = publicBaseUrl + '/uploads/menu-picture.' + ext + '?v=' + Date.now();
-          store.updateSettings({ botPicturePath: '', botPictureUrl: pictureUrl });
-          syncWorkerConfig().catch(err => store.log('cluster', 'Menu picture URL sync failed: ' + err.message));
+          const pictureUrl = publicBaseUrl + '/uploads/menu-picture.' + ext;
+          const settings = store.getState().settings;
+          settings.botPicturePath = '';
+          settings.botPictureUrl = pictureUrl;
+          syncWorkerConfig().catch(err => console.error('[cluster] Menu picture URL sync failed:', err.message));
         }
         res.status(upstream.status);
         res.type(upstream.headers.get('content-type') || 'application/json');
@@ -1428,6 +1444,35 @@ function createServer() {
       cluster
     });
   });
+
+  // Recover the current menu image pointer from Server 3 after a Server 1
+  // restart. This is memory-only on Server 1; the durable image and metadata
+  // remain on Server 3, and the existing BOT_PICTURE_URL remains a fallback.
+  if (clusterRole === 'master') {
+    setTimeout(async () => {
+      const mediaWorker = workerConfigs.find(worker => worker.id === 'server-3');
+      if (!mediaWorker?.url || !clusterToken) return;
+      try {
+        const response = await fetch(mediaWorker.url + '/api/cluster/menu-picture', {
+          headers: { authorization: 'Bearer ' + clusterToken },
+          signal: AbortSignal.timeout(8000)
+        });
+        if (!response.ok) return;
+        const metadata = await response.json();
+        const extension = String(metadata.extension || '').toLowerCase();
+        if (!Object.values(ALLOWED_IMAGE_TYPES).includes(extension)) return;
+        const configuredUrl = String(process.env.PUBLIC_APP_URL || process.env.BOT_PICTURE_URL || '').trim();
+        if (!configuredUrl) return;
+        const publicBaseUrl = new URL(configuredUrl).origin;
+        const settings = store.getState().settings;
+        settings.botPicturePath = '';
+        settings.botPictureUrl = publicBaseUrl + '/uploads/menu-picture.' + extension;
+        syncWorkerConfig().catch(err => console.error('[cluster] Recovered menu picture sync failed:', err.message));
+      } catch (err) {
+        console.error('[cluster] Could not recover menu picture metadata from Server 3:', err.message);
+      }
+    }, 0).unref?.();
+  }
 
   return app;
 }
