@@ -128,20 +128,216 @@
       ['⚙️ Configuration Backups','Configuration backup and restore','backup']
     ]}
   ];
+  async function categoryRequest(url, options = {}) {
+    const response = await fetch(url, {
+      credentials: 'same-origin',
+      ...options,
+      headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) }
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || ('Request failed (' + response.status + ').'));
+    return data;
+  }
+  const categoryField = (key, label, value, type = 'text', wide = false, help = '') => {
+    const cls = wide ? ' class="wide"' : '';
+    if (type === 'boolean') return '<label' + cls + '>' + esc(label) + '<select data-cat-key="' + esc(key) + '" data-cat-type="boolean"><option value="false" ' + (!value ? 'selected' : '') + '>Off</option><option value="true" ' + (value ? 'selected' : '') + '>On</option></select></label>';
+    if (type === 'textarea') return '<label' + cls + '>' + esc(label) + '<textarea rows="3" maxlength="2500" data-cat-key="' + esc(key) + '">' + esc(value || '') + '</textarea>' + (help ? '<small>' + esc(help) + '</small>' : '') + '</label>';
+    return '<label' + cls + '>' + esc(label) + '<input data-cat-key="' + esc(key) + '" data-cat-type="' + esc(type) + '" type="' + (type === 'number' ? 'number' : 'text') + '" value="' + esc(value ?? '') + '"></label>';
+  };
+  function categoryNotice(host, message, bad = false) {
+    const node = host.querySelector('[data-cat-message]');
+    if (node) { node.textContent = message; node.className = bad ? 'error-text' : 'success-text'; }
+  }
+  async function renderSessionCategory(host, fields) {
+    const sessions = await categoryRequest('/api/sessions');
+    if (!sessions.length) {
+      host.innerHTML = '<div class="settings-subgroup"><p>No WhatsApp sessions are paired yet. Pair a number first, then return here to configure its settings.</p></div>';
+      return;
+    }
+    const selected = host.dataset.sessionId && sessions.some(s => s.id === host.dataset.sessionId) ? host.dataset.sessionId : sessions[0].id;
+    host.dataset.sessionId = selected;
+    const settings = await categoryRequest('/api/sessions/' + encodeURIComponent(selected) + '/settings');
+    host.innerHTML = '<div class="settings-subgroup"><div class="settings-fields"><label class="wide">WhatsApp connection<select data-cat-session-select>' +
+      sessions.map(s => '<option value="' + esc(s.id) + '" ' + (s.id === selected ? 'selected' : '') + '>' + esc(s.phoneNumber || s.label || s.id) + ' · ' + esc(s.state || 'UNKNOWN') + '</option>').join('') +
+      '</select></label></div><div class="settings-fields">' + fields.map(f => categoryField(f[0], f[1], settings[f[0]] ?? f[2], f[3] || 'text', !!f[4], f[5] || '')).join('') +
+      '</div><div class="settings-actions"><button type="button" data-cat-save-session>💾 Save settings</button><span data-cat-message role="status"></span></div></div>';
+    host.querySelector('[data-cat-session-select]')?.addEventListener('change', e => { host.dataset.sessionId = e.target.value; renderSessionCategory(host, fields).catch(err => categoryNotice(host, err.message, true)); });
+    host.querySelector('[data-cat-save-session]')?.addEventListener('click', async () => {
+      const patch = {};
+      host.querySelectorAll('[data-cat-key]').forEach(el => { patch[el.dataset.catKey] = el.dataset.catType === 'boolean' ? el.value === 'true' : el.dataset.catType === 'number' ? Number(el.value) : el.value; });
+      try {
+        await categoryRequest('/api/sessions/' + encodeURIComponent(host.dataset.sessionId) + '/settings', { method: 'POST', body: JSON.stringify(patch) });
+        categoryNotice(host, 'Connection settings saved ✓');
+      } catch (err) { categoryNotice(host, err.message, true); }
+    });
+  }
+  async function renderGroupCategory(host, fields) {
+    const groups = await categoryRequest('/api/admin/groups');
+    if (!groups.length) {
+      host.innerHTML = '<div class="settings-subgroup"><p>No group settings have been saved yet. Add a group in Group Manager first.</p><button type="button" data-open-native="groups">Open Group Manager</button></div>';
+      host.querySelector('[data-open-native]')?.addEventListener('click', () => go('groups'));
+      return;
+    }
+    const selected = host.dataset.groupId && groups.some(g => g.groupId === host.dataset.groupId) ? host.dataset.groupId : groups[0].groupId;
+    host.dataset.groupId = selected;
+    const group = groups.find(g => g.groupId === selected);
+    host.innerHTML = '<div class="settings-subgroup"><div class="settings-fields"><label class="wide">WhatsApp group<select data-cat-group-select>' +
+      groups.map(g => '<option value="' + esc(g.groupId) + '" ' + (g.groupId === selected ? 'selected' : '') + '>' + esc(g.groupId) + '</option>').join('') +
+      '</select></label></div><div class="settings-fields">' + fields.map(f => categoryField(f[0], f[1], group[f[0]] ?? f[2], f[3] || 'boolean', !!f[4], f[5] || '')).join('') +
+      '</div><div class="settings-actions"><button type="button" data-cat-save-group>💾 Save group settings</button><span data-cat-message role="status"></span></div></div>';
+    host.querySelector('[data-cat-group-select]')?.addEventListener('change', e => { host.dataset.groupId = e.target.value; renderGroupCategory(host, fields).catch(err => categoryNotice(host, err.message, true)); });
+    host.querySelector('[data-cat-save-group]')?.addEventListener('click', async () => {
+      const patch = {};
+      host.querySelectorAll('[data-cat-key]').forEach(el => {
+        if (el.dataset.catType === 'boolean') patch[el.dataset.catKey] = el.value === 'true';
+        else if (el.dataset.catType === 'number') patch[el.dataset.catKey] = Number(el.value);
+        else if (el.dataset.catKey === 'badwords' || el.dataset.catKey === 'approvedLinks') patch[el.dataset.catKey] = el.value.split(',').map(x => x.trim()).filter(Boolean);
+        else patch[el.dataset.catKey] = el.value;
+      });
+      try {
+        await categoryRequest('/api/admin/groups/' + encodeURIComponent(host.dataset.groupId), { method: 'POST', body: JSON.stringify(patch) });
+        categoryNotice(host, 'Group settings saved ✓');
+      } catch (err) { categoryNotice(host, err.message, true); }
+    });
+  }
+  async function renderSecurityCategory(host, keys) {
+    const data = await categoryRequest('/api/admin/security');
+    host.innerHTML = '<div class="settings-subgroup"><div class="settings-fields">' + keys.map(k => categoryField(k[0], k[1], data[k[0]], 'number')).join('') +
+      '</div><div class="settings-actions"><button type="button" data-cat-save-security>💾 Save security settings</button><span data-cat-message role="status"></span></div></div>';
+    host.querySelector('[data-cat-save-security]')?.addEventListener('click', async () => {
+      const patch = {};
+      host.querySelectorAll('[data-cat-key]').forEach(el => patch[el.dataset.catKey] = Number(el.value));
+      try { await categoryRequest('/api/admin/security', { method: 'POST', body: JSON.stringify(patch) }); categoryNotice(host, 'Security settings saved ✓'); }
+      catch (err) { categoryNotice(host, err.message, true); }
+    });
+  }
+  async function renderGlobalCategory(host, keys) {
+    const data = await categoryRequest('/api/settings');
+    host.innerHTML = '<div class="settings-subgroup"><div class="settings-fields">' + keys.map(k => categoryField(k[0], k[1], data[k[0]] ?? k[2], k[3] || 'text', !!k[4], k[5] || '')).join('') +
+      '</div><div class="settings-actions"><button type="button" data-cat-save-global>💾 Save global settings</button><span data-cat-message role="status"></span></div></div>';
+    host.querySelector('[data-cat-save-global]')?.addEventListener('click', async () => {
+      const patch = {};
+      host.querySelectorAll('[data-cat-key]').forEach(el => patch[el.dataset.catKey] = el.value);
+      try { await categoryRequest('/api/settings', { method: 'POST', body: JSON.stringify(patch) }); categoryNotice(host, 'Global settings saved ✓'); }
+      catch (err) { categoryNotice(host, err.message, true); }
+    });
+  }
+  function renderNativeCategory(host, section, description) {
+    host.innerHTML = '<div class="category-page-card"><div class="category-page-icon">↗</div><div><h3>Existing control centre</h3><p>' + esc(description) + '</p><button type="button" data-open-native="' + esc(section) + '">Open ' + esc(section.replace(/^\w/, c => c.toUpperCase())) + ' controls</button></div></div>';
+    host.querySelector('[data-open-native]')?.addEventListener('click', () => go(section));
+  }
+  async function renderCategoryPage(id, host) {
+    host.innerHTML = '<p class="muted-cell">Loading saved settings…</p>';
+    try {
+      if (id === 'identity') return await renderGlobalCategory(host, [
+        ['botName','Bot display name','King Veedour MD'],['ownerName','Owner name',''],['ownerNumber','Owner WhatsApp number',''],['prefix','Default command prefix','.']
+      ]);
+      if (id === 'branding') return await renderGlobalCategory(host, [
+        ['menuFooter','Menu footer text','🤖 {botName} 👑 • {prefix}menu','text',true,'Supports {botName} and {prefix}.']
+      ]);
+      if (id === 'general') return await renderSessionCategory(host, [
+        ['mode','Command access mode','private','text'],['maintenance','Maintenance mode',false,'boolean'],['autoTyping','Show typing indicator',false,'boolean']
+      ]);
+      if (id === 'command-behaviour') return await renderSessionCategory(host, [
+        ['prefix','Command prefix','.','text'],['mode','Command access mode','private','text']
+      ]);
+      if (id === 'auto-read') return await renderSessionCategory(host, [
+        ['autoRead','Automatically read incoming messages',false,'boolean'],['autoViewStatus','Automatically view WhatsApp statuses',false,'boolean']
+      ]);
+      if (id === 'auto-reactions') return await renderSessionCategory(host, [
+        ['autoReact','Automatically react to messages',false,'boolean'],['autoReactStatus','Automatically react to statuses',false,'boolean'],['autoReactEmoji','Reaction emoji','⚡','text']
+      ]);
+      if (id === 'auto-replies') return await renderSessionCategory(host, [
+        ['autoReply','Automatic private-chat reply',false,'boolean'],['autoReplyText','Private-chat auto-reply text','','textarea',true]
+      ]);
+      if (id === 'message-templates') return await renderSessionCategory(host, [
+        ['welcomeText','Welcome message','','textarea',true],['goodbyeText','Goodbye message','','textarea',true]
+      ]);
+      if (id === 'group-greetings') return await renderGroupCategory(host, [
+        ['welcomeEnabled','Welcome new group members',false,'boolean'],['goodbyeEnabled','Send goodbye messages',false,'boolean'],
+        ['welcomeText','Welcome message','','textarea',true],['goodbyeText','Goodbye message','','textarea',true]
+      ]);
+      if (id === 'link-protection') return await renderGroupCategory(host, [
+        ['antilink','Anti-link protection',false,'boolean'],['approvedLinks','Approved link domains (comma separated)',[],'textarea',true]
+      ]);
+      if (id === 'anti-flood') return await renderGroupCategory(host, [
+        ['antispam','Anti-spam protection',false,'boolean'],['slowmode','Slow mode seconds',0,'number']
+      ]);
+      if (id === 'blocked-words') return await renderGroupCategory(host, [
+        ['antibadword','Blocked words filter',false,'boolean'],['badwords','Blocked words / phrases (comma separated)',[],'textarea',true]
+      ]);
+      if (id === 'mention-spam') return await renderGroupCategory(host, [
+        ['antitag','Anti-tag / mention spam',false,'boolean']
+      ]);
+      if (id === 'group-safety') return await renderGroupCategory(host, [
+        ['lockMedia','Lock member media',false,'boolean'],['rules','Group rules','','textarea',true]
+      ]);
+      if (id === 'public-limits') return await renderSecurityCategory(host, [
+        ['maxSessions','Maximum WhatsApp sessions'],['pairCreateLimit','New pairing sessions per IP'],['pairCreateWindowMinutes','Pair creation window (minutes)']
+      ]);
+      if (id === 'ai-provider') {
+        const data = await categoryRequest('/api/admin/integrations');
+        host.innerHTML = '<div class="settings-subgroup"><div class="settings-fields">' +
+          categoryField('model','OpenAI model',data.ai.model || 'gpt-4o-mini') +
+          categoryField('apiKey','Replace OpenAI API key','','password',true,'Secret values are never displayed after saving.') +
+          '</div><div class="settings-actions"><button type="button" data-cat-save-ai>💾 Save AI settings</button><span data-cat-message role="status"></span></div></div>';
+        host.querySelector('[data-cat-save-ai]')?.addEventListener('click', async () => {
+          const patch = { model: host.querySelector('[data-cat-key="model"]').value };
+          const key = host.querySelector('[data-cat-key="apiKey"]').value;
+          if (key) patch.apiKey = key;
+          try { await categoryRequest('/api/admin/integrations', { method: 'POST', body: JSON.stringify(patch) }); categoryNotice(host, 'AI settings saved securely ✓'); }
+          catch (err) { categoryNotice(host, err.message, true); }
+        });
+        return;
+      }
+      if (id === 'menu-picture') return renderNativeCategory(host, 'settings', 'Menu picture upload and removal are available in the existing Menu Appearance card.');
+      if (id === 'owner-whatsapp') return renderNativeCategory(host, 'whatsapp', 'View paired WhatsApp connections and their current status.');
+      if (id === 'group-management') return renderNativeCategory(host, 'groups', 'Manage group records, moderation controls and saved rules.');
+      if (id === 'logging' || id === 'notifications') return renderNativeCategory(host, 'logs', 'Review bot activity and recorded events.');
+      if (id === 'user-management' || id === 'admin-access') return renderNativeCategory(host, 'users', 'Manage user roles, premium access and account restrictions.');
+      if (id === 'command-permissions') return renderNativeCategory(host, 'policies', 'Configure allowed roles and cooldowns for individual commands.');
+      if (id === 'connection-recovery') return renderNativeCategory(host, 'troubleshooting', 'Inspect WhatsApp connection and service diagnostics.');
+      if (id === 'server-management') return renderNativeCategory(host, 'servers', 'Monitor the three existing server services and their sessions.');
+      if (id === 'analytics') return renderNativeCategory(host, 'overview', 'Review dashboard usage statistics and server status.');
+      if (id === 'storage') return renderNativeCategory(host, 'storage', 'Review storage usage and run protected cleanup actions.');
+      if (id === 'system-backups' || id === 'configuration-backups') return renderNativeCategory(host, 'backup', 'Download or restore configuration backups.');
+      if (id === 'troubleshooting') return renderNativeCategory(host, 'troubleshooting', 'Run read-only health checks and inspect diagnostics.');
+      if (id === 'modules') {
+        const plugins = await categoryRequest('/api/admin/plugins');
+        host.innerHTML = '<div class="table-wrap"><table><thead><tr><th>Module</th><th>Status</th><th>Commands</th><th>Enabled</th></tr></thead><tbody>' +
+          plugins.map(p => '<tr><td>' + esc(p.name) + '</td><td>' + (p.installed ? 'Installed' : 'Unavailable') + '</td><td>' + Number(p.commandCount || 0) + '</td><td>' + Number(p.enabledCount || 0) + '</td></tr>').join('') +
+          '</tbody></table></div><p class="settings-note">Only installed modules are shown. Third-party installation is not exposed by this panel.</p>';
+        return;
+      }
+      if (id === 'scheduled' || id === 'webhooks' || id === 'telegram') {
+        const name = id === 'scheduled' ? 'Scheduled messages' : id === 'webhooks' ? 'Webhook integrations' : 'Telegram integration';
+        host.innerHTML = '<div class="settings-subgroup"><h4>' + name + '</h4><p>This feature does not yet have a verified backend or bot handler in the current repository. No pretend switches are shown. It needs a separate implementation and testing stage.</p><span class="section-tag">BACKEND NOT IMPLEMENTED</span></div>';
+        return;
+      }
+      renderNativeCategory(host, 'settings', 'Open the existing settings page to review currently supported configuration.');
+    } catch (err) {
+      host.innerHTML = '<div class="settings-subgroup"><p class="error-text">Could not load this category: ' + esc(err.message) + '</p><button type="button" data-cat-retry>↻ Retry</button></div>';
+      host.querySelector('[data-cat-retry]')?.addEventListener('click', () => renderCategoryPage(id, host));
+    }
+  }
   function installSettingsCategories() {
     const nav = document.querySelector('.sidebar nav');
     if (!nav || nav.dataset.categoryPagesReady === 'true') return;
     nav.dataset.categoryPagesReady = 'true';
-
-    // Keep the existing core menu, but make each new category a real sidebar
-    // destination with its own independent page. All Settings remains available
-    // as a legacy configuration page but is not the container for this directory.
     const settingsLink = nav.querySelector('a[data-section="settings"]');
     if (settingsLink) settingsLink.remove();
     const logout = nav.querySelector('#logoutLink');
     const makeSlug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    const escapeAttr = (text) => esc(text).replace(/"/g, '&quot;');
-
+    const nativeIds = {
+      'Bot Identity':'identity','Reply Branding & Links':'branding','Menu Picture':'menu-picture','General Behaviour':'general','Command Behaviour':'command-behaviour',
+      'Owner WhatsApp Connection':'owner-whatsapp','Auto Read & Reactions':'auto-read','Auto Replies':'auto-replies','Message Templates':'message-templates',
+      'Command & Message Logging':'logging','Scheduled Messages':'scheduled','Notification Center':'notifications',
+      'Group Greetings & Rules':'group-greetings','Group Management':'group-management','Link Protection':'link-protection','Anti-Flood Protection':'anti-flood',
+      'Blocked Words Filter':'blocked-words','Mention Spam Protection':'mention-spam','Group Safety':'group-safety',
+      'User Management':'user-management','Admin Access':'admin-access','Command Permissions':'command-permissions','Public Session Limits':'public-limits','Connection Recovery':'connection-recovery',
+      'Server Management':'server-management','Analytics & Reports':'analytics','Logs':'logging','Storage & Cleanup':'storage','System & Backups':'system-backups','Troubleshooting':'troubleshooting',
+      'AI Provider Configuration':'ai-provider','Webhook Integrations':'webhooks','Modules & Plugins':'modules','Telegram Bot Settings':'telegram','Configuration Backups':'configuration-backups'
+    };
     categoryGroups.forEach((group, gi) => {
       const wrapper = document.createElement('details');
       wrapper.className = 'sidebar-category-group';
@@ -151,37 +347,40 @@
       wrapper.appendChild(summary);
       const list = document.createElement('div');
       list.className = 'sidebar-category-links';
-
       group.items.forEach((item, i) => {
         const slug = 'category-' + gi + '-' + i + '-' + makeSlug(item[0]);
         const sectionId = 'sec-' + slug;
+        const icon = item[0].split(' ')[0];
+        const title = item[0].replace(/^\S+\s*/, '');
+        const categoryId = nativeIds[title] || nativeIds[item[0].replace(/^\S+\s*/, '')] || 'unknown';
         const link = document.createElement('a');
         link.href = '#' + sectionId;
         link.dataset.section = slug;
         link.className = 'sidebar-category-link';
-        link.innerHTML = '<span class="sidebar-category-icon">' + escapeAttr(item[0].split(' ')[0]) + '</span><span>' + escapeAttr(item[0].replace(/^\S+\s*/, '')) + '</span>';
-        link.addEventListener('click', (event) => {
+        link.innerHTML = '<span class="sidebar-category-icon">' + esc(icon) + '</span><span>' + esc(title) + '</span>';
+        link.addEventListener('click', event => {
           event.preventDefault();
           if (typeof window.showSection === 'function') window.showSection(slug);
           else {
             document.querySelectorAll('.section').forEach(section => section.classList.remove('active'));
             document.getElementById(sectionId)?.classList.add('active');
           }
+          const pageHost = document.getElementById(sectionId)?.querySelector('[data-category-content]');
+          if (pageHost && pageHost.dataset.loaded !== 'true') {
+            pageHost.dataset.loaded = 'true';
+            renderCategoryPage(categoryId, pageHost).catch(err => { pageHost.dataset.loaded = 'false'; pageHost.textContent = err.message; });
+          }
         });
         list.appendChild(link);
-
         if (!document.getElementById(sectionId)) {
           const page = document.createElement('section');
           page.id = sectionId;
           page.className = 'section category-standalone-page';
-          page.innerHTML =
-            '<div class="section-heading"><div><p class="eyebrow">' + escapeAttr(group.title) + '</p><h2>' + escapeAttr(item[0]) + '</h2></div><span class="section-tag">CATEGORY PAGE</span></div>' +
-            '<p class="section-lead">' + escapeAttr(item[1]) + '</p>' +
-            '<div class="category-page-card"><div class="category-page-icon">' + escapeAttr(item[0].split(' ')[0]) + '</div><div><h3>' + escapeAttr(item[0].replace(/^\S+\s*/, '')) + '</h3><p>This category now has its own page in the admin sidebar. Its individual controls and save actions will be configured in the next stage.</p><span>PAGE CREATED · CONFIGURATION NEXT</span></div></div>';
+          page.innerHTML = '<div class="section-heading"><div><p class="eyebrow">' + esc(group.title) + '</p><h2>' + esc(item[0]) + '</h2></div><span class="section-tag">SETTINGS</span></div>' +
+            '<p class="section-lead">' + esc(item[1]) + '</p><div class="category-page-content" data-category-content data-category-id="' + esc(categoryId) + '"><p class="muted-cell">Select this category to load its settings.</p></div>';
           document.querySelector('main.main')?.appendChild(page);
         }
       });
-
       wrapper.appendChild(list);
       if (logout) nav.insertBefore(wrapper, logout);
       else nav.appendChild(wrapper);
