@@ -15,6 +15,7 @@
   function go(section) {
     const link = document.querySelector('.sidebar nav a[data-section="' + section + '"]');
     if (link) link.click();
+    else if (section === 'settings') document.querySelector('.sidebar-category-link')?.click();
     else document.getElementById('sec-' + section)?.scrollIntoView({ behavior: 'smooth' });
   }
   async function renderDashboard() {
