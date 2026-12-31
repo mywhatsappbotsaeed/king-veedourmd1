@@ -171,8 +171,14 @@
   async function renderGroupCategory(host, fields) {
     const groups = await categoryRequest('/api/admin/groups');
     if (!groups.length) {
-      host.innerHTML = '<div class="settings-subgroup"><p>No group settings have been saved yet. Add a group in Group Manager first.</p><button type="button" data-open-native="groups">Open Group Manager</button></div>';
-      host.querySelector('[data-open-native]')?.addEventListener('click', () => go('groups'));
+      host.innerHTML = '<div class="settings-subgroup"><h4>Add a group to configure</h4><div class="settings-fields"><label class="wide">WhatsApp group JID<input data-cat-new-group placeholder="1203630xxxxxxxx@g.us" autocomplete="off"></label></div><div class="settings-actions"><button type="button" data-cat-create-group>＋ Add group</button><span data-cat-message role="status"></span></div></div>';
+      host.querySelector('[data-cat-create-group]')?.addEventListener('click', async () => {
+        const groupId = host.querySelector('[data-cat-new-group]').value.trim();
+        try {
+          await categoryRequest('/api/admin/groups', { method: 'POST', body: JSON.stringify({ groupId }) });
+          await renderGroupCategory(host, fields);
+        } catch (err) { categoryNotice(host, err.message, true); }
+      });
       return;
     }
     const selected = host.dataset.groupId && groups.some(g => g.groupId === host.dataset.groupId) ? host.dataset.groupId : groups[0].groupId;
