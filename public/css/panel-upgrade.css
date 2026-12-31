@@ -174,3 +174,8 @@
 #app .category-page-content textarea{min-height:92px}
 #app .upgrade-quick-grid{display:none}
 @media(max-width:760px){#app .sidebar{width:clamp(132px,34vw,178px);min-width:132px}#app .main{width:auto;flex:1;min-width:0}#app .sidebar nav a.sidebar-category-link{font-size:.7rem}}
+
+/* Dashboard remains reachable; only the legacy panel sections are suppressed. */
+#app .sidebar nav>a[data-section="overview"]{display:flex!important}
+#app main.main>.section#sec-overview{display:none!important}
+#app main.main>.section#sec-overview.active{display:block!important}
