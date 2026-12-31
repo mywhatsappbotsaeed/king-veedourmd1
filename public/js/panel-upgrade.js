@@ -94,7 +94,7 @@
       ['🤖 Auto Replies','Automatic replies and response templates','automation'],
       ['📨 Message Templates','Reusable message and reply templates','templates'],
       ['📝 Command & Message Logging','Command records and message activity','logs'],
-      ['⏰ Scheduled Messages','Scheduled message category — configuration later','future'],
+      ['⏰ Scheduled Messages','Create, review and cancel pending WhatsApp messages','future'],
       ['🔔 Notification Center','Admin notifications and alerts','logs']
     ]},
     { title: 'Groups & community protection', items: [
