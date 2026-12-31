@@ -51,3 +51,14 @@
 @media(max-width:900px){.upgrade-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.upgrade-category-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.upgrade-dashboard-grid{grid-template-columns:1fr}.upgrade-stat-grid{gap:8px}.upgrade-stat{padding:12px;gap:9px}.upgrade-stat-icon{font-size:1.25rem}.upgrade-stat strong{font-size:1.2rem}.upgrade-stat span,.upgrade-stat small{font-size:.65rem}.upgrade-category-grid{grid-template-columns:1fr 1fr}.upgrade-category{padding:10px 8px}.upgrade-category strong{font-size:.68rem}.upgrade-category small{font-size:.6rem}}
 @media(max-width:380px){.upgrade-stat-grid{grid-template-columns:1fr}.upgrade-category-grid{grid-template-columns:1fr}}
+
+/* Complete settings category directory */
+.upgrade-category-directory{margin:18px 0 24px}
+.upgrade-directory-intro{padding:18px;margin-bottom:18px;border:1px solid #36536b;border-radius:15px;background:linear-gradient(120deg,#17364b,#142238)}
+.upgrade-directory-intro h3{margin:0 0 7px;color:#f1f7ff;font-size:1.1rem}
+.upgrade-directory-intro p{margin:0 0 8px;color:#b5c8dc;font-size:.78rem;line-height:1.5}
+.upgrade-directory-intro span{color:#65ddbd;font-size:.68rem;font-weight:800;letter-spacing:.04em}
+.upgrade-category-group{margin:18px 0 22px}
+.upgrade-category-group h4{margin:0 0 10px;color:#c6d8eb;font-size:.84rem;letter-spacing:.03em}
+.upgrade-category em{display:block;margin-top:8px;color:#63dcb7;font-size:.59rem;font-style:normal;font-weight:800}
+.upgrade-category-notice{padding:13px 15px;margin-bottom:14px;border:1px solid #49728c;border-radius:11px;background:#102b3d;color:#e3f3ff;font-size:.78rem;line-height:1.5}
