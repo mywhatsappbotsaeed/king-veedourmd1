@@ -9,6 +9,7 @@ const store = require('./store');
 const wa = require('./whatsapp');
 const { listCommands, registry } = require('./commands');
 const { canAcceptNewSessions } = require('./session-allocation');
+const scheduler = require('./scheduler');
 
 const UPLOAD_DIR = path.join(path.dirname(process.env.DB_FILE || path.join(__dirname, '..', 'data', 'store.json')), 'uploads');
 
@@ -350,6 +351,11 @@ function createServer() {
     if (input.groups && typeof input.groups === 'object' && !Array.isArray(input.groups)) state.groups = input.groups;
     store.save();
     res.json({ ok: true });
+  });
+
+  app.get('/api/cluster/scheduled', (req, res) => {
+    if (clusterRole !== 'worker' || !hasValidClusterToken(req)) return res.status(404).json({ error: 'Not found.' });
+    res.json((store.getState().scheduledJobs || []).map(job => ({ ...job, serverId: process.env.SERVER_NAME || 'worker' })));
   });
 
   // Mirror central dashboard configuration changes to Server 2 after the
@@ -990,6 +996,103 @@ function createServer() {
     store.save();
     store.log('groups', 'Group settings updated from dashboard: ' + groupId);
     res.json({ groupId, ...store.getState().groups[groupId] });
+  });
+
+  // ---------- Scheduled message administration ----------
+  app.get('/api/admin/scheduled', requireAuth, async (req, res) => {
+    const localJobs = (store.getState().scheduledJobs || []).map(job => ({ ...job, serverId: process.env.SERVER_NAME || 'server-1' }));
+    if (clusterRole !== 'master') return res.json(localJobs);
+    const remoteResults = await Promise.all(workerConfigs.filter(worker => worker.url).map(async worker => {
+      try {
+        const response = await fetch(worker.url + '/api/cluster/scheduled', {
+          headers: { authorization: 'Bearer ' + clusterToken },
+          signal: AbortSignal.timeout(8000)
+        });
+        if (!response.ok) throw new Error(worker.name + ' returned ' + response.status);
+        return await response.json();
+      } catch (err) {
+        store.log('cluster', 'Could not load scheduled messages from ' + worker.name + ': ' + err.message);
+        return [];
+      }
+    }));
+    res.json(localJobs.concat(...remoteResults));
+  });
+
+  app.post('/api/admin/scheduled', requireAuth, async (req, res) => {
+    const input = req.body && typeof req.body === 'object' ? req.body : {};
+    const sessionId = String(input.sessionId || '');
+    if (!validSessionId(sessionId)) return res.status(400).json({ error: 'Choose a valid WhatsApp session.' });
+    const createLocal = () => scheduler.scheduleMessage({
+      sessionId,
+      chatJid: input.chatJid,
+      text: input.text,
+      runAt: Number(input.runAt)
+    });
+    if (store.getState().sessions[sessionId]) {
+      try {
+        const job = createLocal();
+        store.log('scheduler', 'Owner created scheduled message ' + job.id);
+        return res.status(201).json(job);
+      } catch (err) {
+        return res.status(400).json({ error: err.message });
+      }
+    }
+    if (clusterRole === 'master') {
+      for (const worker of workerConfigs.filter(item => item.url)) {
+        try {
+          const response = await fetch(worker.url + '/api/admin/scheduled', {
+            method: 'POST',
+            headers: { authorization: 'Bearer ' + clusterToken, 'content-type': 'application/json' },
+            body: JSON.stringify(input),
+            signal: AbortSignal.timeout(10000)
+          });
+          if (response.status === 404) continue;
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok) return res.status(response.status).json(payload);
+          store.log('scheduler', 'Owner created scheduled message ' + payload.id + ' on ' + worker.name);
+          return res.status(201).json({ ...payload, serverId: worker.id });
+        } catch (err) {
+          store.log('cluster', 'Scheduled message request to ' + worker.name + ' failed: ' + err.message);
+        }
+      }
+      return res.status(503).json({ error: 'The WhatsApp session is not available on the configured workers.' });
+    }
+    return res.status(404).json({ error: 'WhatsApp session not found on this server.' });
+  });
+
+  app.delete('/api/admin/scheduled/:id', requireAuth, async (req, res) => {
+    const id = String(req.params.id || '');
+    const local = (store.getState().scheduledJobs || []).find(job => job.id === id);
+    if (local) {
+      store.removeScheduledJob(id);
+      store.log('scheduler', 'Owner cancelled scheduled message ' + id);
+      return res.json({ ok: true, id });
+    }
+    if (clusterRole === 'master') {
+      for (const worker of workerConfigs.filter(item => item.url)) {
+        try {
+          const lookup = await fetch(worker.url + '/api/cluster/scheduled', {
+            headers: { authorization: 'Bearer ' + clusterToken },
+            signal: AbortSignal.timeout(8000)
+          });
+          if (!lookup.ok) continue;
+          const jobs = await lookup.json();
+          if (!jobs.some(job => job.id === id)) continue;
+          const response = await fetch(worker.url + '/api/admin/scheduled/' + encodeURIComponent(id), {
+            method: 'DELETE',
+            headers: { authorization: 'Bearer ' + clusterToken },
+            signal: AbortSignal.timeout(8000)
+          });
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok) return res.status(response.status).json(payload);
+          store.log('scheduler', 'Owner cancelled scheduled message ' + id + ' on ' + worker.name);
+          return res.json({ ok: true, id, serverId: worker.id });
+        } catch (err) {
+          store.log('cluster', 'Could not cancel scheduled message on ' + worker.name + ': ' + err.message);
+        }
+      }
+    }
+    return res.status(404).json({ error: 'Scheduled message not found.' });
   });
 
   app.get('/api/admin/integrations', requireAuth, (req, res) => {
