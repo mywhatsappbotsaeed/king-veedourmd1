@@ -114,6 +114,10 @@
     nav.querySelectorAll('[data-category-target]').forEach(btn => btn.addEventListener('click', () => {
       const target = targets[btn.dataset.categoryTarget];
       if (target) {
+        if (target.id && target.id.startsWith('sec-')) {
+          go(target.id.slice(4));
+          return;
+        }
         if (target.tagName === 'DETAILS') target.open = true;
         target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       } else go(btn.dataset.categoryTarget);
