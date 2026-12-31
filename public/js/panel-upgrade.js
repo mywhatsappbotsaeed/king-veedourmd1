@@ -81,52 +81,47 @@
   }
 
   const categoryGroups = [
-    { title: 'Bot identity & appearance', items: [
+    { title: 'Core bot & dashboard', items: [
       ['👑 Bot Identity','Bot name, owner details and command prefix','identity'],
-      ['💬 Reply Branding & Links','Reply footer, branded messages and useful links','identity'],
-      ['🖼️ Menu Picture','Upload and manage the WhatsApp .menu image','picture'],
-      ['⚙️ General Behaviour','Default bot behaviour and operating mode','command'],
-      ['⌨️ Command Behaviour','Prefix, public/private mode and command controls','command']
+      ['🎨 Menu & Branding','Menu picture, footer, profile and reply branding','branding'],
+      ['⚙️ General Behaviour','Global operating mode and maintenance controls','general'],
+      ['⌨️ Command Management','Prefixes, aliases, limits and command behaviour','command-behaviour'],
+      ['🔐 Admin Permissions','Owner, co-owner, admin and moderator access','admin-access']
     ]},
-    { title: 'WhatsApp & messaging automation', items: [
-      ['📱 Owner WhatsApp Connection','Owner account connection and status','whatsapp'],
-      ['👁️ Auto Read & Reactions','Read receipts, status viewing and reactions','automation'],
-      ['🤖 Auto Replies','Automatic replies and response templates','automation'],
-      ['📨 Message Templates','Reusable message and reply templates','templates'],
-      ['📝 Command & Message Logging','Command records and message activity','logs'],
-      ['⏰ Scheduled Messages','Create, review and cancel pending WhatsApp messages','future'],
-      ['🔔 Notification Center','Admin notifications and alerts','logs']
+    { title: 'WhatsApp & messaging', items: [
+      ['📱 WhatsApp Connections','Pairing, linked devices and session health','owner-whatsapp'],
+      ['💬 Auto Messaging','Automatic replies, templates and away messages','auto-replies'],
+      ['👁️ Read & Reactions','Read receipts, status viewing and message reactions','auto-read'],
+      ['📣 Broadcast Management','Broadcast audiences, queues, delays and history','broadcast'],
+      ['📅 Scheduler & Automation','Scheduled messages, recurring tasks and reminders','scheduled']
     ]},
-    { title: 'Groups & community protection', items: [
-      ['👋 Group Greetings & Rules','Welcome, goodbye and group rule messages','templates'],
-      ['👥 Group Management','Group tools and administration','groups'],
-      ['🔗 Link Protection','Group link protection settings','moderation'],
-      ['🌊 Anti-Flood Protection','Anti-flood category — configuration later','future'],
-      ['🚫 Blocked Words Filter','Blocked words category — configuration later','future'],
-      ['📣 Mention Spam Protection','Mention spam category — configuration later','future'],
-      ['🛡️ Group Safety','Available group safety controls','moderation']
+    { title: 'Groups & protection', items: [
+      ['👥 Group Management','Group settings, rules, member and admin controls','group-management'],
+      ['🛡️ Security & Protection','Anti-spam, anti-flood, anti-bot and raid controls','group-safety'],
+      ['🔗 Link Protection','Allowed links, blocked links and invite protection','link-protection'],
+      ['🚫 Blocked Words','Bad-word filters, phrases and moderation actions','blocked-words'],
+      ['📢 Mention & Tag Protection','Mention spam, tag-all limits and mass-tag controls','mention-spam']
     ]},
-    { title: 'Users, access & sessions', items: [
-      ['👤 User Management','Paired users and user records','users'],
-      ['🔐 Admin Access','Admin accounts and access management','users'],
-      ['🔑 Command Permissions','Control who can use bot commands','policies'],
-      ['🌐 Public Session Limits','Public pairing and session limits','security'],
-      ['🔄 Connection Recovery','Connection recovery category — configuration later','future']
+    { title: 'Users, plans & commands', items: [
+      ['👤 User Management','User profiles, bans, warnings and activity','user-management'],
+      ['💎 Premium & VIP','Plans, expiry, trials, limits and premium privileges','premium'],
+      ['🔑 Command Permissions','Role permissions, cooldowns and command access','command-permissions'],
+      ['📞 Call Management','Auto-reject, allowed callers and call notifications','calls'],
+      ['🌐 Language Settings','Default language, translations and custom language files','languages']
     ]},
-    { title: 'Servers, storage & maintenance', items: [
-      ['🖥️ Server Management','Server health and service overview','servers'],
-      ['📊 Analytics & Reports','Usage statistics and reports','overview'],
-      ['📜 Logs','System and bot activity logs','logs'],
-      ['🧹 Storage & Cleanup','Persistent files and storage cleanup','storage'],
-      ['💾 System & Backups','Backup and restore tools','backup'],
-      ['🧰 Troubleshooting','Diagnostics and system checks','troubleshooting']
+    { title: 'Media, downloads & entertainment', items: [
+      ['⬇️ Downloader Settings','Download providers, formats, limits and quality','downloader'],
+      ['🖼️ Media Tools','Sticker, image, video, audio and document tools','media-tools'],
+      ['🎮 Fun & Entertainment','Games, quizzes, memes, XP and leaderboards','entertainment'],
+      ['🛍️ Business & Commerce','Catalogue, orders, booking and customer support','commerce'],
+      ['✨ Reactions & Presence','Auto-react, auto-read, typing and online presence','presence']
     ]},
-    { title: 'Integrations & advanced tools', items: [
-      ['🧠 AI Provider Configuration','AI provider category — configuration later','integrations'],
-      ['🔗 Webhook Integrations','Webhook category — configuration later','integrations'],
-      ['🧩 Modules & Plugins','Optional bot modules and plugins','plugins'],
-      ['✈️ Telegram Bot Settings','Telegram integration category — configuration later','future'],
-      ['⚙️ Configuration Backups','Configuration backup and restore','backup']
+    { title: 'Infrastructure & integrations', items: [
+      ['🧠 AI & Integrations','AI providers, models, memory and API connections','ai-provider'],
+      ['🧩 Plugins & Modules','Installed modules, plugin controls and permissions','modules'],
+      ['📡 Channel Management','Follow verification, channel links and announcements','channels'],
+      ['🖥️ Server Management','Server health, CPU, RAM, uptime and service controls','server-management'],
+      ['💾 Storage, Backups & Logs','Storage, backups, audit logs and cleanup','storage']
     ]}
   ];
   async function categoryRequest(url, options = {}) {
@@ -267,6 +262,60 @@
       catch (err) { button.disabled = false; categoryNotice(host, err.message, true); }
     }));
   }
+  const catalogueFieldSets = {
+    broadcast: [['enabled','Enable broadcasts','boolean',false],['groups','Send to groups','boolean',false],['privateUsers','Send to private users','boolean',false],['premiumOnly','Premium audience only','boolean',false],['delaySeconds','Delay between messages','number',5],['dailyLimit','Daily message limit','number',100],['maxRetries','Retry attempts','number',2],['quietHours','Respect quiet hours','boolean',true],['messageTemplate','Default broadcast template','textarea','']],
+    premium: [['enabled','Enable premium plans','boolean',false],['trialDays','Free trial days','number',3],['dailyCommandLimit','Premium daily command limit','number',500],['maxSessions','Premium session limit','number',5],['notifyBeforeExpiry','Notify before expiry','boolean',true],['expiryNoticeHours','Expiry reminder hours','number',24],['autoRemoveExpired','Automatically remove expired premium','boolean',true],['planDescription','Plan description','textarea','']],
+    calls: [['enabled','Enable call protection','boolean',false],['autoReject','Automatically reject calls','boolean',false],['rejectUnknown','Reject unknown callers','boolean',false],['notifyOwner','Notify owner about calls','boolean',true],['allowContacts','Allow saved contacts','boolean',true],['blockedNumbers','Blocked numbers (comma separated)','textarea','']],
+    languages: [['defaultLanguage','Default language','text','en'],['autoDetect','Automatically detect user language','boolean',false],['allowUserChoice','Allow users to choose language','boolean',true],['fallbackLanguage','Fallback language','text','en'],['customTranslations','Custom translations / overrides','textarea','']],
+    downloader: [['enabled','Enable downloader commands','boolean',true],['videoQuality','Default video quality','select','720p'],['audioQuality','Default audio quality','select','high'],['maxFileSizeMB','Maximum file size (MB)','number',100],['timeoutSeconds','Download timeout (seconds)','number',120],['allowPrivateChats','Allow private-chat downloads','boolean',true],['allowGroups','Allow group downloads','boolean',true],['premiumOnly','Premium-only downloads','boolean',false],['providerFallback','Use provider fallback','boolean',true]],
+    'media-tools': [['enabled','Enable media tools','boolean',true],['stickerPackName','Sticker pack name','text','King Veedour'],['stickerAuthor','Sticker author','text',''],['maxMediaSizeMB','Maximum media size (MB)','number',25],['imageQuality','Image output quality','select','high'],['videoConversion','Allow video conversion','boolean',true],['audioConversion','Allow audio conversion','boolean',true],['backgroundRemoval','Enable background removal','boolean',false],['ocr','Enable image text recognition','boolean',false]],
+    entertainment: [['enabled','Enable fun commands','boolean',true],['gamesEnabled','Enable games','boolean',true],['quizEnabled','Enable quizzes','boolean',true],['leaderboardEnabled','Enable leaderboards','boolean',true],['xpEnabled','Enable group XP','boolean',false],['dailyGameLimit','Daily game limit','number',20],['customWelcome','Entertainment welcome text','textarea','']],
+    commerce: [['enabled','Enable business tools','boolean',false],['catalogueEnabled','Product catalogue','boolean',false],['ordersEnabled','Order management','boolean',false],['bookingEnabled','Booking management','boolean',false],['currency','Display currency','text','NGN'],['businessHours','Business opening hours','textarea',''],['supportMessage','Customer support message','textarea','']],
+    presence: [['autoReact','Auto-react to messages','boolean',false],['autoRead','Auto-read messages','boolean',false],['autoTyping','Show typing indicator','boolean',false],['alwaysOnline','Always-online presence','boolean',false],['autoReactStatus','Auto-react to statuses','boolean',false],['reactionEmoji','Reaction emoji','text','⚡'],['randomReactions','Use random reaction emojis','boolean',false]],
+    channels: [['enabled','Enable channel follow verification','boolean',true],['channelLink','Required channel link','text','https://whatsapp.com/channel/0029VbCzBnN9Bb5ygz3qc12H'],['verifyOnPair','Verify channel follow after pairing','boolean',true],['retryMinutes','Verification retry interval (minutes)','number',5],['blockUntilFollowed','Block bot commands until followed','boolean',true],['reminderText','Follow reminder message','textarea','Please follow our WhatsApp channel to use this bot.'],['announcementEnabled','Enable channel announcements','boolean',false]],
+    storage: [['warnAtPercent','Storage warning threshold (%)','number',80],['autoCleanup','Enable safe automatic cleanup','boolean',false],['cleanupDays','Temporary file retention (days)','number',1],['backupEnabled','Enable scheduled backups','boolean',false],['backupFrequency','Backup frequency','select','daily'],['backupRetention','Number of backups to retain','number',7],['notifyOnBackup','Notify owner after backup','boolean',true]],
+    'ai-provider': [['enabled','Enable AI commands','boolean',false],['model','AI model name','text','gpt-4o-mini'],['memoryEnabled','Enable conversation memory','boolean',false],['groupAI','Allow AI in groups','boolean',false],['privateAI','Allow AI in private chats','boolean',true],['maxResponseTokens','Maximum response tokens','number',1000],['dailyRequestLimit','Daily AI request limit','number',100],['fallbackMessage','AI unavailable message','textarea','AI is temporarily unavailable.']],
+    modules: [['autoLoad','Automatically load installed modules','boolean',true],['allowThirdParty','Allow third-party modules','boolean',false],['requireApproval','Require owner approval for modules','boolean',true],['moduleUpdates','Check for module updates','boolean',true],['disabledModules','Disabled module names (comma separated)','textarea','']],
+    channels_unused: []
+  };
+  async function renderCatalogueCategory(host, id) {
+    const saved = await categoryRequest('/api/admin/panel-catalogue');
+    const current = saved[id] || {};
+    const fields = catalogueFieldSets[id] || [
+      ['enabled','Enable this category','boolean',false],
+      ['adminOnly','Restrict to bot admins','boolean',false],
+      ['premiumOnly','Premium users only','boolean',false],
+      ['privateChats','Allow private chats','boolean',true],
+      ['groupChats','Allow group chats','boolean',true],
+      ['dailyLimit','Daily usage limit','number',100],
+      ['cooldownSeconds','Per-user cooldown (seconds)','number',0],
+      ['timeoutSeconds','Operation timeout (seconds)','number',30],
+      ['responseTemplate','Default response template','textarea',''],
+      ['customRules','Additional rules / notes','textarea','']
+    ];
+    const html = fields.map(([key,label,type,fallback]) => {
+      const value = current[key] ?? fallback;
+      if (type === 'boolean') return categoryField(key,label,!!value,'boolean');
+      if (type === 'number') return categoryField(key,label,Number(value),'number');
+      if (type === 'textarea') return categoryField(key,label,value,'textarea',true);
+      if (type === 'select') {
+        const choices = key === 'videoQuality' ? ['360p','480p','720p','1080p'] : key === 'audioQuality' ? ['low','medium','high'] : key === 'backupFrequency' ? ['hourly','daily','weekly'] : [];
+        return '<label>' + esc(label) + '<select data-cat-key="' + esc(key) + '">' + choices.map(choice => '<option value="' + choice + '" ' + (value === choice ? 'selected' : '') + '>' + choice + '</option>').join('') + '</select></label>';
+      }
+      return categoryField(key,label,value,'text');
+    }).join('');
+    host.innerHTML = '<div class="settings-subgroup"><p class="settings-note">These are saved admin-panel controls. Existing bot features take effect only where the bot runtime already supports them; unsupported integrations require a separate implementation before their switches can activate behaviour.</p><div class="settings-fields">' + html + '</div><div class="settings-actions"><button type="button" data-cat-save-catalogue>💾 Save category settings</button><span data-cat-message role="status"></span></div></div>';
+    host.querySelector('[data-cat-save-catalogue]')?.addEventListener('click', async () => {
+      const patch = {};
+      host.querySelectorAll('[data-cat-key]').forEach(el => {
+        patch[el.dataset.catKey] = el.dataset.catType === 'boolean' ? el.value === 'true' : el.dataset.catType === 'number' ? Number(el.value) : el.value;
+      });
+      try {
+        await categoryRequest('/api/admin/panel-catalogue', { method:'POST', body:JSON.stringify({ categoryId:id, settings:patch }) });
+        categoryNotice(host,'Category settings saved ✓');
+      } catch (err) { categoryNotice(host,err.message,true); }
+    });
+  }
   async function renderCategoryPage(id, host) {
     host.innerHTML = '<p class="muted-cell">Loading saved settings…</p>';
     try {
@@ -353,12 +402,7 @@
         return;
       }
       if (id === 'scheduled') return await renderScheduledCategory(host);
-      if (id === 'webhooks' || id === 'telegram') {
-        const name = id === 'webhooks' ? 'Webhook integrations' : 'Telegram integration';
-        host.innerHTML = '<div class="settings-subgroup"><h4>' + name + '</h4><p>This repository does not yet expose a verified admin API and integration handler for this feature. No pretend switches are shown. It needs a separate implementation and testing stage.</p><span class="section-tag">INTEGRATION NOT IMPLEMENTED</span></div>';
-        return;
-      }
-      renderNativeCategory(host, 'settings', 'Open the existing settings page to review currently supported configuration.');
+      return await renderCatalogueCategory(host, id);
     } catch (err) {
       host.innerHTML = '<div class="settings-subgroup"><p class="error-text">Could not load this category: ' + esc(err.message) + '</p><button type="button" data-cat-retry>↻ Retry</button></div>';
       host.querySelector('[data-cat-retry]')?.addEventListener('click', () => renderCategoryPage(id, host));
@@ -373,14 +417,12 @@
     const logout = nav.querySelector('#logoutLink');
     const makeSlug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     const nativeIds = {
-      'Bot Identity':'identity','Reply Branding & Links':'branding','Menu Picture':'menu-picture','General Behaviour':'general','Command Behaviour':'command-behaviour',
-      'Owner WhatsApp Connection':'owner-whatsapp','Auto Read & Reactions':'auto-read','Auto Replies':'auto-replies','Message Templates':'message-templates',
-      'Command & Message Logging':'logging','Scheduled Messages':'scheduled','Notification Center':'notifications',
-      'Group Greetings & Rules':'group-greetings','Group Management':'group-management','Link Protection':'link-protection','Anti-Flood Protection':'anti-flood',
-      'Blocked Words Filter':'blocked-words','Mention Spam Protection':'mention-spam','Group Safety':'group-safety',
-      'User Management':'user-management','Admin Access':'admin-access','Command Permissions':'command-permissions','Public Session Limits':'public-limits','Connection Recovery':'connection-recovery',
-      'Server Management':'server-management','Analytics & Reports':'analytics','Logs':'logging','Storage & Cleanup':'storage','System & Backups':'system-backups','Troubleshooting':'troubleshooting',
-      'AI Provider Configuration':'ai-provider','Webhook Integrations':'webhooks','Modules & Plugins':'modules','Telegram Bot Settings':'telegram','Configuration Backups':'configuration-backups'
+      'Bot Identity':'identity','Menu & Branding':'branding','General Behaviour':'general','Command Management':'command-behaviour','Admin Permissions':'admin-access',
+      'WhatsApp Connections':'owner-whatsapp','Auto Messaging':'auto-replies','Read & Reactions':'auto-read','Broadcast Management':'broadcast','Scheduler & Automation':'scheduled',
+      'Group Management':'group-management','Security & Protection':'group-safety','Link Protection':'link-protection','Blocked Words':'blocked-words','Mention & Tag Protection':'mention-spam',
+      'User Management':'user-management','Premium & VIP':'premium','Command Permissions':'command-permissions','Call Management':'calls','Language Settings':'languages',
+      'Downloader Settings':'downloader','Media Tools':'media-tools','Fun & Entertainment':'entertainment','Business & Commerce':'commerce','Reactions & Presence':'presence',
+      'AI & Integrations':'ai-provider','Plugins & Modules':'modules','Channel Management':'channels','Server Management':'server-management','Storage, Backups & Logs':'storage'
     };
     categoryGroups.forEach((group, gi) => {
       const wrapper = document.createElement('details');
