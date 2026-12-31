@@ -153,6 +153,10 @@
       const key = btn.dataset.categoryTarget;
       const target = targets[key];
       if (target) {
+        if (target.id && target.id.startsWith('sec-')) {
+          go(target.id.slice(4));
+          return;
+        }
         if (target.tagName === 'DETAILS') target.open = true;
         target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       } else if (key !== 'future') {
