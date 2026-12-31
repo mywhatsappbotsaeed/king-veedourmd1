@@ -1083,6 +1083,15 @@ function createServer() {
   const storageRoot = path.resolve(process.env.RAILWAY_VOLUME_MOUNT_PATH || '/data');
   const authRoot = path.resolve(process.env.AUTH_DIR || path.join(storageRoot, 'auth'));
 
+  // One-shot maintenance switch: remove WhatsApp auth only, never bot data or media.
+  if (process.env.CLEAR_WHATSAPP_AUTH_ON_START === 'true') {
+    const sessions = wa.listSessionsWithStatus();
+    for (const linkedSession of sessions) wa.removeSession(linkedSession.id);
+    fs.rmSync(authRoot, { recursive: true, force: true });
+    fs.mkdirSync(authRoot, { recursive: true, mode: 0o700 });
+    console.log('[auth-reset] Cleared WhatsApp authentication only:', sessions.length, 'session(s).');
+  }
+
   function measureStoragePath(target) {
     let bytes = 0;
     let files = 0;
