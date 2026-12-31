@@ -128,52 +128,63 @@
     ]}
   ];
   function installSettingsCategories() {
-    const root = document.getElementById('settingsForm');
-    if (!root) return;
-    // renderSettings() replaces settingsForm.innerHTML on every refresh. Rebuild
-    // the directory whenever that happens instead of relying on a permanent flag.
-    if (root.querySelector('.upgrade-category-directory')) return;
-    const groups = [...root.querySelectorAll('.settings-group')];
-    if (!groups.length) return;
-    const identity = groups.find(g => /Bot identity/i.test(g.querySelector('summary')?.textContent || ''));
-    const session = groups.find(g => /Session settings/i.test(g.querySelector('summary')?.textContent || ''));
-    const findSub = (pattern) => session && [...session.querySelectorAll('.settings-subgroup')].find(g => pattern.test(g.querySelector('h4')?.textContent || ''));
-    const targets = {
-      identity, command: findSub(/Command controls/i), automation: findSub(/Message automation/i),
-      moderation: findSub(/Group safety/i), templates: findSub(/Group message templates/i),
-      picture: document.querySelector('.picture-card'), security: document.getElementById('sec-security'),
-      logs: document.getElementById('sec-logs'), storage: document.getElementById('sec-storage')
-    };
-    const directory = document.createElement('div');
-    directory.className = 'upgrade-category-directory';
-    directory.innerHTML = '<div class="upgrade-directory-intro"><h3>All Bot Settings & Categories</h3><p>All categories are now organised here. We can configure each category one by one later.</p><span>Category directory · ' + categoryGroups.reduce((n,g)=>n+g.items.length,0) + ' categories</span></div>' +
-      categoryGroups.map((group, gi) => '<section class="upgrade-category-group"><h4>' + group.title + '</h4><div class="upgrade-category-grid">' +
-        group.items.map((item, i) => '<button type="button" class="upgrade-category" data-category-target="' + item[2] + '" data-category-title="' + item[0].replace(/"/g,'&quot;') + '" data-category-detail="' + item[1].replace(/"/g,'&quot;') + '"><strong>' + item[0] + '</strong><small>' + item[1] + '</small><em>' + (item[2] === 'future' ? 'Category created · configure later' : 'Open existing panel section') + '</em></button>').join('') +
-      '</div></section>').join('');
-    root.insertBefore(directory, root.firstChild);
-    directory.querySelectorAll('[data-category-target]').forEach(btn => btn.addEventListener('click', () => {
-      const key = btn.dataset.categoryTarget;
-      const target = targets[key];
-      if (target) {
-        if (target.id && target.id.startsWith('sec-')) {
-          go(target.id.slice(4));
-          return;
+    const nav = document.querySelector('.sidebar nav');
+    if (!nav || nav.dataset.categoryPagesReady === 'true') return;
+    nav.dataset.categoryPagesReady = 'true';
+
+    // Keep the existing core menu, but make each new category a real sidebar
+    // destination with its own independent page. All Settings remains available
+    // as a legacy configuration page but is not the container for this directory.
+    const settingsLink = nav.querySelector('a[data-section="settings"]');
+    if (settingsLink) settingsLink.remove();
+    const logout = nav.querySelector('#logoutLink');
+    const makeSlug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const escapeAttr = (text) => esc(text).replace(/"/g, '&quot;');
+
+    categoryGroups.forEach((group, gi) => {
+      const wrapper = document.createElement('details');
+      wrapper.className = 'sidebar-category-group';
+      wrapper.open = true;
+      const summary = document.createElement('summary');
+      summary.textContent = group.title;
+      wrapper.appendChild(summary);
+      const list = document.createElement('div');
+      list.className = 'sidebar-category-links';
+
+      group.items.forEach((item, i) => {
+        const slug = 'category-' + gi + '-' + i + '-' + makeSlug(item[0]);
+        const sectionId = 'sec-' + slug;
+        const link = document.createElement('a');
+        link.href = '#' + sectionId;
+        link.dataset.section = slug;
+        link.className = 'sidebar-category-link';
+        link.innerHTML = '<span class="sidebar-category-icon">' + escapeAttr(item[0].split(' ')[0]) + '</span><span>' + escapeAttr(item[0].replace(/^\S+\s*/, '')) + '</span>';
+        link.addEventListener('click', (event) => {
+          event.preventDefault();
+          if (typeof window.showSection === 'function') window.showSection(slug);
+          else {
+            document.querySelectorAll('.section').forEach(section => section.classList.remove('active'));
+            document.getElementById(sectionId)?.classList.add('active');
+          }
+        });
+        list.appendChild(link);
+
+        if (!document.getElementById(sectionId)) {
+          const page = document.createElement('section');
+          page.id = sectionId;
+          page.className = 'section category-standalone-page';
+          page.innerHTML =
+            '<div class="section-heading"><div><p class="eyebrow">' + escapeAttr(group.title) + '</p><h2>' + escapeAttr(item[0]) + '</h2></div><span class="section-tag">CATEGORY PAGE</span></div>' +
+            '<p class="section-lead">' + escapeAttr(item[1]) + '</p>' +
+            '<div class="category-page-card"><div class="category-page-icon">' + escapeAttr(item[0].split(' ')[0]) + '</div><div><h3>' + escapeAttr(item[0].replace(/^\S+\s*/, '')) + '</h3><p>This category now has its own page in the admin sidebar. Its individual controls and save actions will be configured in the next stage.</p><span>PAGE CREATED · CONFIGURATION NEXT</span></div></div>';
+          document.querySelector('main.main')?.appendChild(page);
         }
-        if (target.tagName === 'DETAILS') target.open = true;
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      } else if (key !== 'future') {
-        go(key);
-      } else {
-        let note = directory.querySelector('.upgrade-category-notice');
-        if (!note) {
-          note = document.createElement('div');
-          note.className = 'upgrade-category-notice';
-          directory.prepend(note);
-        }
-        note.textContent = btn.dataset.categoryTitle + ' — ' + btn.dataset.categoryDetail + '. Category created; we will add its settings in the next configuration stage.';
-        note.scrollIntoView({behavior:'smooth',block:'nearest'});
-      }
-    }));
+      });
+
+      wrapper.appendChild(list);
+      if (logout) nav.insertBefore(wrapper, logout);
+      else nav.appendChild(wrapper);
+    });
   }
   function hookSettings() {
     if (typeof window.loadSettings !== 'function' || window.loadSettings.__upgradeWrapped) return;
