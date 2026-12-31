@@ -318,7 +318,7 @@
       if (type === 'number') return categoryField(key,label,Number(value),'number');
       if (type === 'textarea') return categoryField(key,label,value,'textarea',true);
       if (type === 'select') {
-        const choices = key === 'videoQuality' ? ['360p','480p','720p','1080p'] : key === 'audioQuality' ? ['low','medium','high'] : key === 'backupFrequency' ? ['hourly','daily','weekly'] : [];
+        const choices = key === 'videoQuality' ? ['360p','480p','720p','1080p'] : key === 'audioQuality' ? ['low','medium','high'] : key === 'backupFrequency' ? ['hourly','daily','weekly'] : key === 'moderationAction' ? ['warn','delete','kick','ban'] : key === 'defaultRole' ? ['member','premium','admin'] : key === 'defaultMode' ? ['private','public'] : [];
         return '<label>' + esc(label) + '<select data-cat-key="' + esc(key) + '">' + choices.map(choice => '<option value="' + choice + '" ' + (value === choice ? 'selected' : '') + '>' + choice + '</option>').join('') + '</select></label>';
       }
       return categoryField(key,label,value,'text');
