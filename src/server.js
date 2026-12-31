@@ -180,7 +180,7 @@ function createServer() {
   app.set('trust proxy', process.env.TRUST_PROXY === 'false' ? false : 1);
   app.use(express.json({ limit: '12mb' }));
 
-  // Server 1 is the control plane. Servers 2 and 3 run private WhatsApp workers
+  // Server 1 is the control plane. Servers 2, 3 and 4 run private WhatsApp workers
   // and accept API traffic only from Server 1 using the shared cluster token.
   const clusterRole = process.env.CLUSTER_ROLE === 'worker' ? 'worker' : 'master';
   const workerConfigs = [
@@ -195,6 +195,12 @@ function createServer() {
       name: process.env.WORKER_NAME_3 || 'Server 3',
       url: String(process.env.WORKER_URL_3 || '').replace(/\/+$/, ''),
       serviceId: process.env.RAILWAY_SERVER3_SERVICE_ID || ''
+    },
+    {
+      id: 'server-4',
+      name: process.env.WORKER_NAME_4 || 'Server 4',
+      url: String(process.env.WORKER_URL_4 || '').replace(/\/+$/, ''),
+      serviceId: process.env.RAILWAY_SERVER4_SERVICE_ID || ''
     }
   ];
   const clusterToken = String(process.env.CLUSTER_TOKEN || '');
@@ -594,8 +600,8 @@ function createServer() {
 
   app.get('/api/cluster/management', (req, res) => {
     if (clusterRole !== 'worker') return res.status(404).json({ error: 'Not found.' });
-    const serverId = process.env.SERVER_ID === 'server-3' ? 'server-3' : 'server-2';
-    const defaultName = serverId === 'server-3' ? 'Server 3' : 'Server 2';
+    const serverId = ['server-2', 'server-3', 'server-4'].includes(process.env.SERVER_ID) ? process.env.SERVER_ID : 'server-2';
+    const defaultName = { 'server-2': 'Server 2', 'server-3': 'Server 3', 'server-4': 'Server 4' }[serverId];
     res.json(getLocalServerSnapshot(serverId, process.env.SERVER_NAME || defaultName, 'worker'));
   });
 
@@ -649,16 +655,16 @@ function createServer() {
       controlsConfigured: !!(process.env.RAILWAY_API_TOKEN && process.env.SERVER_CONTROL_KEY &&
         process.env.RAILWAY_PROJECT_ID && process.env.RAILWAY_ENVIRONMENT_ID &&
         process.env.RAILWAY_SERVER1_SERVICE_ID && process.env.RAILWAY_SERVER2_SERVICE_ID &&
-        process.env.RAILWAY_SERVER3_SERVICE_ID),
+        process.env.RAILWAY_SERVER3_SERVICE_ID && process.env.RAILWAY_SERVER4_SERVICE_ID),
       workerConfigured: workerConfigs.every(worker => !!worker.url),
-      workerOnline: configuredWorkers.length === 2 && servers.filter(item => item.role === 'worker' && item.online).length === 2
+      workerOnline: configuredWorkers.length === 3 && servers.filter(item => item.role === 'worker' && item.online).length === 3
     });
   });
 
   app.post('/api/admin/servers/:serverId/action', requireAuth, async (req, res) => {
     const serverId = req.params.serverId;
     const action = req.body?.action;
-    if (!['server-1', 'server-2', 'server-3'].includes(serverId)) return res.status(404).json({ error: 'Unknown server.' });
+    if (!['server-1', 'server-2', 'server-3', 'server-4'].includes(serverId)) return res.status(404).json({ error: 'Unknown server.' });
     if (!['restart', 'stop'].includes(action)) return res.status(400).json({ error: 'Choose restart or stop.' });
     const suppliedKey = String(req.headers['x-server-control-key'] || '');
     const expectedKey = String(process.env.SERVER_CONTROL_KEY || '');
@@ -670,7 +676,8 @@ function createServer() {
     const serviceVariable = {
       'server-1': 'RAILWAY_SERVER1_SERVICE_ID',
       'server-2': 'RAILWAY_SERVER2_SERVICE_ID',
-      'server-3': 'RAILWAY_SERVER3_SERVICE_ID'
+      'server-3': 'RAILWAY_SERVER3_SERVICE_ID',
+      'server-4': 'RAILWAY_SERVER4_SERVICE_ID'
     }[serverId];
     const serviceId = process.env[serviceVariable];
     if (!serviceId || !process.env.RAILWAY_PROJECT_ID || !process.env.RAILWAY_ENVIRONMENT_ID || !process.env.RAILWAY_API_TOKEN) {
@@ -783,8 +790,9 @@ function createServer() {
       overview.totalSessions = overview.sessions.length;
       overview.connectedSessions = overview.sessions.filter(item => item.state === 'CONNECTED').length;
     } else {
-      const serverId = process.env.SERVER_ID === 'server-3' ? 'server-3' : 'server-2';
-      overview.workers = [{ name: process.env.SERVER_NAME || (serverId === 'server-3' ? 'Server 3' : 'Server 2'), id: serverId, online: true }];
+      const serverId = ['server-2', 'server-3', 'server-4'].includes(process.env.SERVER_ID) ? process.env.SERVER_ID : 'server-2';
+      const defaultName = { 'server-2': 'Server 2', 'server-3': 'Server 3', 'server-4': 'Server 4' }[serverId];
+      overview.workers = [{ name: process.env.SERVER_NAME || defaultName, id: serverId, online: true }];
     }
     res.json(overview);
   });
@@ -1582,7 +1590,8 @@ function createServer() {
       }));
       cluster = {
         server2Online: workerHealth.find(worker => worker.id === 'server-2')?.online || false,
-        server3Online: workerHealth.find(worker => worker.id === 'server-3')?.online || false
+        server3Online: workerHealth.find(worker => worker.id === 'server-3')?.online || false,
+        server4Online: workerHealth.find(worker => worker.id === 'server-4')?.online || false
       };
     }
     res.json({
