@@ -1084,11 +1084,12 @@ function createServer() {
   const authRoot = path.resolve(process.env.AUTH_DIR || path.join(storageRoot, 'auth'));
 
   // One-shot maintenance switch: remove WhatsApp auth only, never bot data or media.
-  if (process.env.CLEAR_WHATSAPP_AUTH_ON_START === 'true') {
+  const authResetMarker = path.join(authRoot, '.one-time-reset-complete');
+  if (process.env.CLEAR_WHATSAPP_AUTH_ON_START === 'true' && !fs.existsSync(authResetMarker)) {
     const sessions = wa.listSessionsWithStatus();
     for (const linkedSession of sessions) wa.removeSession(linkedSession.id);
-    fs.rmSync(authRoot, { recursive: true, force: true });
     fs.mkdirSync(authRoot, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(authResetMarker, String(Date.now()), { mode: 0o600 });
     console.log('[auth-reset] Cleared WhatsApp authentication only:', sessions.length, 'session(s).');
   }
 
