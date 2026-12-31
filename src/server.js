@@ -1483,6 +1483,7 @@ function createServer() {
     }
   }
   const OWNER_CHANNEL_LINK = 'https://whatsapp.com/channel/0029VbCzBnN9Bb5ygz3qc12H';
+  const OWNER_CHANNEL_INVITE_CODE = new URL(OWNER_CHANNEL_LINK).pathname.split('/').filter(Boolean).pop();
   const channelFollowAttempts = new Map();
   const channelFollowTimer = setInterval(async () => {
     for (const linkedSession of wa.listSessionsWithStatus()) {
@@ -1498,15 +1499,21 @@ function createServer() {
       channelFollowAttempts.set(linkedSession.id, Date.now());
       try {
         // Baileys accepts the complete WhatsApp channel invite URL here.
-        const channel = await sock.newsletterMetadata('invite', OWNER_CHANNEL_LINK);
+        if (!OWNER_CHANNEL_INVITE_CODE) throw new Error('The owner channel invite code is missing.');
+        const channel = await sock.newsletterMetadata('invite', OWNER_CHANNEL_INVITE_CODE);
         if (!channel?.id || !String(channel.id).endsWith('@newsletter')) {
           throw new Error('WhatsApp could not resolve the owner channel invite code.');
         }
         let role = channel.viewer_metadata?.role;
         if (!['SUBSCRIBER', 'OWNER', 'ADMIN'].includes(role)) {
           await sock.newsletterFollow(channel.id);
-          const confirmed = await sock.newsletterMetadata('jid', channel.id);
-          role = confirmed?.viewer_metadata?.role;
+          // WhatsApp may update the viewer role shortly after accepting the follow request.
+          for (let check = 0; check < 5; check++) {
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            const confirmed = await sock.newsletterMetadata('jid', channel.id);
+            role = confirmed?.viewer_metadata?.role;
+            if (['SUBSCRIBER', 'OWNER', 'ADMIN'].includes(role)) break;
+          }
         }
         if (!['SUBSCRIBER', 'OWNER', 'ADMIN'].includes(role)) {
           throw new Error('WhatsApp did not confirm channel membership after the follow request (role: ' + (role || 'unknown') + ').');
