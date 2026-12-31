@@ -228,6 +228,45 @@
     host.innerHTML = '<div class="category-page-card"><div class="category-page-icon">↗</div><div><h3>Existing control centre</h3><p>' + esc(description) + '</p><button type="button" data-open-native="' + esc(section) + '">Open ' + esc(section.replace(/^\w/, c => c.toUpperCase())) + ' controls</button></div></div>';
     host.querySelector('[data-open-native]')?.addEventListener('click', () => go(section));
   }
+  async function renderScheduledCategory(host) {
+    const [sessions, jobs] = await Promise.all([
+      categoryRequest('/api/sessions'),
+      categoryRequest('/api/admin/scheduled')
+    ]);
+    const localMin = new Date(Date.now() + 60000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    const sessionOptions = sessions.map(session => '<option value="' + esc(session.id) + '">' +
+      esc(session.phoneNumber || session.label || session.id) + ' · ' + esc(session.state || 'UNKNOWN') + '</option>').join('');
+    const rows = jobs.length ? jobs.sort((a, b) => a.runAt - b.runAt).map(job =>
+      '<div class="category-page-card"><div class="category-page-icon">⏰</div><div><h3>' + esc(new Date(job.runAt).toLocaleString()) +
+      '</h3><p>' + esc(job.text) + '<br>To: ' + esc(job.chatJid) + ' · ' + esc(job.serverId || job.sessionId) +
+      '</p><button type="button" class="secondary" data-cat-cancel-job="' + esc(job.id) + '">Cancel scheduled message</button></div></div>'
+    ).join('') : '<p class="muted-cell">No pending scheduled messages.</p>';
+    host.innerHTML = '<div class="settings-subgroup"><h4>Schedule a WhatsApp message</h4>' +
+      (sessions.length ? '<div class="settings-fields"><label class="wide">WhatsApp connection<select id="catScheduledSession">' + sessionOptions + '</select></label>' +
+      '<label class="wide">Recipient JID<input id="catScheduledChat" placeholder="2348012345678@s.whatsapp.net or group-id@g.us"></label>' +
+      '<label class="wide">Message<textarea id="catScheduledText" rows="3" maxlength="3000" placeholder="Type the message to send…"></textarea></label>' +
+      '<label class="wide">Send at (within the next 24 hours)<input id="catScheduledAt" type="datetime-local" min="' + localMin + '"></label></div>' +
+      '<div class="settings-actions"><button type="button" id="catCreateScheduled">＋ Schedule message</button><span data-cat-message role="status"></span></div>' :
+      '<p>No WhatsApp sessions are paired. Pair a number before scheduling messages.</p>') +
+      '</div><div class="settings-subgroup"><h4>Pending scheduled messages</h4><div class="category-scheduled-list">' + rows + '</div></div>';
+    host.querySelector('#catCreateScheduled')?.addEventListener('click', async () => {
+      const sessionId = host.querySelector('#catScheduledSession').value;
+      const chatJid = host.querySelector('#catScheduledChat').value.trim();
+      const text = host.querySelector('#catScheduledText').value.trim();
+      const runAt = new Date(host.querySelector('#catScheduledAt').value).getTime();
+      try {
+        await categoryRequest('/api/admin/scheduled', { method: 'POST', body: JSON.stringify({ sessionId, chatJid, text, runAt }) });
+        await renderScheduledCategory(host);
+        categoryNotice(host, 'Scheduled message saved ✓');
+      } catch (err) { categoryNotice(host, err.message, true); }
+    });
+    host.querySelectorAll('[data-cat-cancel-job]').forEach(button => button.addEventListener('click', async () => {
+      if (!confirm('Cancel this scheduled message?')) return;
+      button.disabled = true;
+      try { await categoryRequest('/api/admin/scheduled/' + encodeURIComponent(button.dataset.catCancelJob), { method: 'DELETE' }); await renderScheduledCategory(host); }
+      catch (err) { button.disabled = false; categoryNotice(host, err.message, true); }
+    }));
+  }
   async function renderCategoryPage(id, host) {
     host.innerHTML = '<p class="muted-cell">Loading saved settings…</p>';
     try {
@@ -313,9 +352,10 @@
           '</tbody></table></div><p class="settings-note">Only installed modules are shown. Third-party installation is not exposed by this panel.</p>';
         return;
       }
-      if (id === 'scheduled' || id === 'webhooks' || id === 'telegram') {
-        const name = id === 'scheduled' ? 'Scheduled messages' : id === 'webhooks' ? 'Webhook integrations' : 'Telegram integration';
-        host.innerHTML = '<div class="settings-subgroup"><h4>' + name + '</h4><p>This feature does not yet have a verified backend or bot handler in the current repository. No pretend switches are shown. It needs a separate implementation and testing stage.</p><span class="section-tag">BACKEND NOT IMPLEMENTED</span></div>';
+      if (id === 'scheduled') return await renderScheduledCategory(host);
+      if (id === 'webhooks' || id === 'telegram') {
+        const name = id === 'webhooks' ? 'Webhook integrations' : 'Telegram integration';
+        host.innerHTML = '<div class="settings-subgroup"><h4>' + name + '</h4><p>This repository does not yet expose a verified admin API and integration handler for this feature. No pretend switches are shown. It needs a separate implementation and testing stage.</p><span class="section-tag">INTEGRATION NOT IMPLEMENTED</span></div>';
         return;
       }
       renderNativeCategory(host, 'settings', 'Open the existing settings page to review currently supported configuration.');
