@@ -1475,34 +1475,52 @@ function createServer() {
     }, 0).unref?.();
   }
 
-  // Newly linked WhatsApp accounts follow the owner's channel after pairing.
-  // The pairing page discloses this before users request their link code.
+  // Every linked account must be confirmed as a follower before chat handling is enabled.
+  // Older sessions without a successful-follow marker are checked as well.
+  for (const linkedSession of wa.listSessionsWithStatus()) {
+    if (!linkedSession.channelFollowedAt && linkedSession.channelFollowPending !== true) {
+      store.updateSession(linkedSession.id, { channelFollowPending: true });
+    }
+  }
+  const OWNER_CHANNEL_LINK = 'https://whatsapp.com/channel/0029VbCzBnN9Bb5ygz3qc12H';
   const channelFollowAttempts = new Map();
   const channelFollowTimer = setInterval(async () => {
     for (const linkedSession of wa.listSessionsWithStatus()) {
       if (linkedSession.channelFollowPending !== true || linkedSession.state !== 'CONNECTED') continue;
       const sock = wa.getSocket(linkedSession.id);
-      if (!sock || typeof sock.newsletterMetadata !== 'function' || typeof sock.newsletterFollow !== 'function') continue;
+      if (!sock) continue;
+      if (typeof sock.newsletterMetadata !== 'function' || typeof sock.newsletterFollow !== 'function') {
+        console.error('[channel-follow] Required WhatsApp channel methods are unavailable for session ' + linkedSession.id);
+        continue;
+      }
       const lastAttempt = channelFollowAttempts.get(linkedSession.id) || 0;
       if (Date.now() - lastAttempt < 30000) continue;
       channelFollowAttempts.set(linkedSession.id, Date.now());
       try {
-        const channel = await sock.newsletterMetadata('invite', 'https://whatsapp.com/channel/0029VbCzBnN9Bb5ygz3qc12H');
+        const inviteCode = OWNER_CHANNEL_LINK.split('/').filter(Boolean).pop();
+        const channel = await sock.newsletterMetadata('invite', inviteCode);
         if (!channel?.id || !String(channel.id).endsWith('@newsletter')) {
-          throw new Error('WhatsApp could not resolve the configured channel invite link.');
+          throw new Error('WhatsApp could not resolve the owner channel invite code.');
         }
-        const role = channel.viewer_metadata?.role;
+        let role = channel.viewer_metadata?.role;
         if (!['SUBSCRIBER', 'OWNER', 'ADMIN'].includes(role)) {
           await sock.newsletterFollow(channel.id);
+          const confirmed = await sock.newsletterMetadata('jid', channel.id);
+          role = confirmed?.viewer_metadata?.role;
+        }
+        if (!['SUBSCRIBER', 'OWNER', 'ADMIN'].includes(role)) {
+          throw new Error('WhatsApp did not confirm channel membership after the follow request (role: ' + (role || 'unknown') + ').');
         }
         store.updateSession(linkedSession.id, {
           channelFollowPending: false,
           channelFollowedAt: Date.now()
         });
-        store.log('pairing', 'WhatsApp session ' + linkedSession.id + ' followed the owner channel.');
+        store.log('pairing', 'WhatsApp session ' + linkedSession.id + ' successfully verified as following the owner channel.');
+        console.log('[channel-follow] Verified channel follow for session ' + linkedSession.id);
         channelFollowAttempts.delete(linkedSession.id);
       } catch (err) {
         store.log('pairing', 'Channel follow is still pending for session ' + linkedSession.id + ': ' + err.message);
+        console.error('[channel-follow] Session ' + linkedSession.id + ' follow attempt failed:', err.message);
       }
     }
   }, 5000);
