@@ -14,7 +14,7 @@ store.load();
 const { createServer } = require('../src/server');
 
 test('owner can create, list and cancel a scheduled message', async () => {
-  const sessionId = 'schedtest01';
+  const sessionId = 'schedtest1';
   store.addSession(sessionId, { id: sessionId, phoneNumber: '2348012345678' });
   const server = createServer().listen(0, '127.0.0.1');
   await new Promise((resolve, reject) => {
