@@ -15,7 +15,8 @@
   function go(section) {
     const link = document.querySelector('.sidebar nav a[data-section="' + section + '"]');
     if (link) link.click();
-    else if (section === 'settings') document.querySelector('.sidebar-category-link')?.click();
+    else if (section === 'settings' && typeof window.showSection === 'function') window.showSection('settings');
+    else if (typeof window.showSection === 'function') window.showSection(section);
     else document.getElementById('sec-' + section)?.scrollIntoView({ behavior: 'smooth' });
   }
   async function renderDashboard() {
@@ -141,8 +142,9 @@
   const categoryField = (key, label, value, type = 'text', wide = false, help = '') => {
     const cls = wide ? ' class="wide"' : '';
     if (type === 'boolean') return '<label' + cls + '>' + esc(label) + '<select data-cat-key="' + esc(key) + '" data-cat-type="boolean"><option value="false" ' + (!value ? 'selected' : '') + '>Off</option><option value="true" ' + (value ? 'selected' : '') + '>On</option></select></label>';
+    if (type === 'mode') return '<label' + cls + '>' + esc(label) + '<select data-cat-key="' + esc(key) + '"><option value="private" ' + ((value || 'private') === 'private' ? 'selected' : '') + '>Private (owner only)</option><option value="public" ' + (value === 'public' ? 'selected' : '') + '>Public (all users)</option></select></label>';
     if (type === 'textarea') return '<label' + cls + '>' + esc(label) + '<textarea rows="3" maxlength="2500" data-cat-key="' + esc(key) + '">' + esc(value || '') + '</textarea>' + (help ? '<small>' + esc(help) + '</small>' : '') + '</label>';
-    return '<label' + cls + '>' + esc(label) + '<input data-cat-key="' + esc(key) + '" data-cat-type="' + esc(type) + '" type="' + (type === 'number' ? 'number' : 'text') + '" value="' + esc(value ?? '') + '"></label>';
+    return '<label' + cls + '>' + esc(label) + '<input data-cat-key="' + esc(key) + '" data-cat-type="' + esc(type) + '" type="' + (['number','password','email'].includes(type) ? type : 'text') + '" value="' + esc(value ?? '') + '"></label>';
   };
   function categoryNotice(host, message, bad = false) {
     const node = host.querySelector('[data-cat-message]');
@@ -236,13 +238,15 @@
         ['menuFooter','Menu footer text','🤖 {botName} 👑 • {prefix}menu','text',true,'Supports {botName} and {prefix}.']
       ]);
       if (id === 'general') return await renderSessionCategory(host, [
-        ['mode','Command access mode','private','text'],['maintenance','Maintenance mode',false,'boolean'],['autoTyping','Show typing indicator',false,'boolean']
+        ['mode','Command access mode','private','mode'],['maintenance','Maintenance mode',false,'boolean']
       ]);
       if (id === 'command-behaviour') return await renderSessionCategory(host, [
-        ['prefix','Command prefix','.','text'],['mode','Command access mode','private','text']
+        ['prefix','Command prefix','.','text'],['mode','Command access mode','private','mode']
       ]);
       if (id === 'auto-read') return await renderSessionCategory(host, [
-        ['autoRead','Automatically read incoming messages',false,'boolean'],['autoViewStatus','Automatically view WhatsApp statuses',false,'boolean']
+        ['autoRead','Automatically read incoming messages',false,'boolean'],['autoReact','Automatically react to messages',false,'boolean'],
+        ['autoViewStatus','Automatically view WhatsApp statuses',false,'boolean'],['autoReactStatus','Automatically react to statuses',false,'boolean'],
+        ['autoReactEmoji','Reaction emoji','⚡','text']
       ]);
       if (id === 'auto-reactions') return await renderSessionCategory(host, [
         ['autoReact','Automatically react to messages',false,'boolean'],['autoReactStatus','Automatically react to statuses',false,'boolean'],['autoReactEmoji','Reaction emoji','⚡','text']
