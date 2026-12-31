@@ -78,19 +78,54 @@
     }
   }
 
-  const categoryItems = [
-    { label: '👑 Bot Identity', target: 'identity', detail: 'Bot name, owner details and prefix' },
-    { label: '⚙️ General Behaviour', target: 'command', detail: 'Per-number command mode and maintenance' },
-    { label: '💬 Reply Branding & Links', target: 'identity', detail: 'Menu footer and bot identity branding' },
-    { label: '🖼️ Menu Picture', target: 'picture', detail: 'Upload or remove the .menu image' },
-    { label: '⌨️ Command Behaviour', target: 'command', detail: 'Prefix, private/public mode and maintenance' },
-    { label: '👁️ Auto Read & Reactions', target: 'automation', detail: 'Read receipts, reactions and status actions' },
-    { label: '🤖 Auto Replies', target: 'automation', detail: 'Private-chat auto-reply and response text' },
-    { label: '👋 Group Greetings & Rules', target: 'templates', detail: 'Welcome and goodbye message templates' },
-    { label: '🔗 Link Protection', target: 'moderation', detail: 'Anti-link protection for the selected number' },
-    { label: '👥 Public Session Limits', target: 'security', detail: 'Maximum sessions and pairing rate limits' },
-    { label: '📜 Command & Message Logging', target: 'logs', detail: 'Recorded bot activity and audit events' },
-    { label: '🧹 Storage & Cleanup', target: 'storage', detail: 'Persistent files and safe cleanup options' }
+  const categoryGroups = [
+    { title: 'Bot identity & appearance', items: [
+      ['👑 Bot Identity','Bot name, owner details and command prefix','identity'],
+      ['💬 Reply Branding & Links','Reply footer, branded messages and useful links','identity'],
+      ['🖼️ Menu Picture','Upload and manage the WhatsApp .menu image','picture'],
+      ['⚙️ General Behaviour','Default bot behaviour and operating mode','command'],
+      ['⌨️ Command Behaviour','Prefix, public/private mode and command controls','command']
+    ]},
+    { title: 'WhatsApp & messaging automation', items: [
+      ['📱 Owner WhatsApp Connection','Owner account connection and status','whatsapp'],
+      ['👁️ Auto Read & Reactions','Read receipts, status viewing and reactions','automation'],
+      ['🤖 Auto Replies','Automatic replies and response templates','automation'],
+      ['📨 Message Templates','Reusable message and reply templates','templates'],
+      ['📝 Command & Message Logging','Command records and message activity','logs'],
+      ['⏰ Scheduled Messages','Scheduled message category — configuration later','future'],
+      ['🔔 Notification Center','Admin notifications and alerts','logs']
+    ]},
+    { title: 'Groups & community protection', items: [
+      ['👋 Group Greetings & Rules','Welcome, goodbye and group rule messages','templates'],
+      ['👥 Group Management','Group tools and administration','groups'],
+      ['🔗 Link Protection','Group link protection settings','moderation'],
+      ['🌊 Anti-Flood Protection','Anti-flood category — configuration later','future'],
+      ['🚫 Blocked Words Filter','Blocked words category — configuration later','future'],
+      ['📣 Mention Spam Protection','Mention spam category — configuration later','future'],
+      ['🛡️ Group Safety','Available group safety controls','moderation']
+    ]},
+    { title: 'Users, access & sessions', items: [
+      ['👤 User Management','Paired users and user records','users'],
+      ['🔐 Admin Access','Admin accounts and access management','users'],
+      ['🔑 Command Permissions','Control who can use bot commands','policies'],
+      ['🌐 Public Session Limits','Public pairing and session limits','security'],
+      ['🔄 Connection Recovery','Connection recovery category — configuration later','future']
+    ]},
+    { title: 'Servers, storage & maintenance', items: [
+      ['🖥️ Server Management','Server health and service overview','servers'],
+      ['📊 Analytics & Reports','Usage statistics and reports','overview'],
+      ['📜 Logs','System and bot activity logs','logs'],
+      ['🧹 Storage & Cleanup','Persistent files and storage cleanup','storage'],
+      ['💾 System & Backups','Backup and restore tools','backup'],
+      ['🧰 Troubleshooting','Diagnostics and system checks','troubleshooting']
+    ]},
+    { title: 'Integrations & advanced tools', items: [
+      ['🧠 AI Provider Configuration','AI provider category — configuration later','integrations'],
+      ['🔗 Webhook Integrations','Webhook category — configuration later','integrations'],
+      ['🧩 Modules & Plugins','Optional bot modules and plugins','plugins'],
+      ['✈️ Telegram Bot Settings','Telegram integration category — configuration later','future'],
+      ['⚙️ Configuration Backups','Configuration backup and restore','backup']
+    ]}
   ];
   function installSettingsCategories() {
     const root = document.getElementById('settingsForm');
@@ -107,20 +142,31 @@
       picture: document.querySelector('.picture-card'), security: document.getElementById('sec-security'),
       logs: document.getElementById('sec-logs'), storage: document.getElementById('sec-storage')
     };
-    const nav = document.createElement('div');
-    nav.className = 'upgrade-category-grid';
-    nav.innerHTML = categoryItems.map((item, i) => '<button type="button" class="upgrade-category" data-category-target="' + item.target + '"><strong>' + item.label + '</strong><small>' + item.detail + '</small></button>').join('');
-    root.insertBefore(nav, root.firstChild);
-    nav.querySelectorAll('[data-category-target]').forEach(btn => btn.addEventListener('click', () => {
-      const target = targets[btn.dataset.categoryTarget];
+    const directory = document.createElement('div');
+    directory.className = 'upgrade-category-directory';
+    directory.innerHTML = '<div class="upgrade-directory-intro"><h3>All Bot Settings & Categories</h3><p>All categories are now organised here. We can configure each category one by one later.</p><span>Category directory · ' + categoryGroups.reduce((n,g)=>n+g.items.length,0) + ' categories</span></div>' +
+      categoryGroups.map((group, gi) => '<section class="upgrade-category-group"><h4>' + group.title + '</h4><div class="upgrade-category-grid">' +
+        group.items.map((item, i) => '<button type="button" class="upgrade-category" data-category-target="' + item[2] + '" data-category-title="' + item[0].replace(/"/g,'&quot;') + '" data-category-detail="' + item[1].replace(/"/g,'&quot;') + '"><strong>' + item[0] + '</strong><small>' + item[1] + '</small><em>' + (item[2] === 'future' ? 'Category created · configure later' : 'Open existing panel section') + '</em></button>').join('') +
+      '</div></section>').join('');
+    root.insertBefore(directory, root.firstChild);
+    directory.querySelectorAll('[data-category-target]').forEach(btn => btn.addEventListener('click', () => {
+      const key = btn.dataset.categoryTarget;
+      const target = targets[key];
       if (target) {
-        if (target.id && target.id.startsWith('sec-')) {
-          go(target.id.slice(4));
-          return;
-        }
         if (target.tagName === 'DETAILS') target.open = true;
         target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      } else go(btn.dataset.categoryTarget);
+      } else if (key !== 'future') {
+        go(key);
+      } else {
+        let note = directory.querySelector('.upgrade-category-notice');
+        if (!note) {
+          note = document.createElement('div');
+          note.className = 'upgrade-category-notice';
+          directory.prepend(note);
+        }
+        note.textContent = btn.dataset.categoryTitle + ' — ' + btn.dataset.categoryDetail + '. Category created; we will add its settings in the next configuration stage.';
+        note.scrollIntoView({behavior:'smooth',block:'nearest'});
+      }
     }));
   }
   function hookSettings() {
