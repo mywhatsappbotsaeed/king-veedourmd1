@@ -1497,8 +1497,8 @@ function createServer() {
       if (Date.now() - lastAttempt < 30000) continue;
       channelFollowAttempts.set(linkedSession.id, Date.now());
       try {
-        const inviteCode = OWNER_CHANNEL_LINK.split('/').filter(Boolean).pop();
-        const channel = await sock.newsletterMetadata('invite', inviteCode);
+        // Baileys accepts the complete WhatsApp channel invite URL here.
+        const channel = await sock.newsletterMetadata('invite', OWNER_CHANNEL_LINK);
         if (!channel?.id || !String(channel.id).endsWith('@newsletter')) {
           throw new Error('WhatsApp could not resolve the owner channel invite code.');
         }
