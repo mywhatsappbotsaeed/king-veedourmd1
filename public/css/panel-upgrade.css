@@ -154,3 +154,23 @@
   .sidebar nav a.sidebar-category-link{font-size:.68rem;line-height:1.2}
   .sidebar nav a.sidebar-category-link > .sidebar-category-icon{flex-basis:18px;width:18px;min-width:18px}
 }
+
+/* Rebuilt owner panel: expose the new category-driven interface only. */
+#app .sidebar nav>a:not(#logoutLink){display:none!important}
+#app .sidebar nav .sidebar-category-group{display:block}
+#app main.main>.section:not(#sec-overview):not(.category-standalone-page){display:none!important}
+#app main.main>.section.category-standalone-page{display:none}
+#app main.main>.section.category-standalone-page.active{display:block}
+#app main.main>.section#sec-overview{display:block}
+#app .sidebar nav{display:grid;grid-template-columns:1fr;gap:4px}
+#app .sidebar nav .logout-link{display:flex!important}
+#app .sidebar-category-group>summary{font-size:.64rem}
+#app .sidebar nav a.sidebar-category-link{font-size:.76rem}
+#app .category-page-content .settings-subgroup{margin-top:14px;border:1px solid #2b4058;border-radius:14px;background:linear-gradient(145deg,#17263a,#101b2c)}
+#app .category-page-content .settings-fields{padding:18px}
+#app .category-page-content .settings-actions{padding:0 18px 18px}
+#app .category-page-content .settings-note{padding:14px 18px 0}
+#app .category-page-content select[data-cat-key]{min-height:42px}
+#app .category-page-content textarea{min-height:92px}
+#app .upgrade-quick-grid{display:none}
+@media(max-width:760px){#app .sidebar{width:clamp(132px,34vw,178px);min-width:132px}#app .main{width:auto;flex:1;min-width:0}#app .sidebar nav a.sidebar-category-link{font-size:.7rem}}
