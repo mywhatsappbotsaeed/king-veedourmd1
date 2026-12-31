@@ -82,3 +82,45 @@
 .category-page-card span{color:#62d9bb;font-size:.65rem;font-weight:800;letter-spacing:.06em}
 .sidebar{overflow-y:auto;overscroll-behavior:contain}
 @media(max-width:620px){.sidebar-category-group{margin-left:6px;margin-right:6px}.sidebar nav a.sidebar-category-link{font-size:.69rem;padding:9px 7px}.category-page-card{padding:15px;gap:11px}}
+
+
+/* Fix category label sizing: the legacy icon-span width must not constrain
+   the text span to 23px, otherwise each word wraps vertically on mobile. */
+.sidebar nav a.sidebar-category-link{
+  display:flex;
+  flex-direction:row;
+  align-items:center;
+  justify-content:flex-start;
+  width:100%;
+  min-width:0;
+  gap:9px;
+  white-space:normal;
+  overflow-wrap:normal;
+  word-break:normal;
+}
+.sidebar nav a.sidebar-category-link > .sidebar-category-icon{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex:0 0 23px;
+  width:23px;
+  min-width:23px;
+}
+.sidebar nav a.sidebar-category-link > span:last-child{
+  display:block;
+  flex:1 1 auto;
+  width:auto;
+  min-width:0;
+  max-width:none;
+  white-space:normal;
+  overflow-wrap:break-word;
+  word-break:normal;
+  line-height:1.35;
+}
+.sidebar-category-links{width:100%;min-width:0}
+.sidebar-category-group{width:auto;min-width:0}
+@media(max-width:760px){
+  .sidebar nav a.sidebar-category-link{padding:9px 7px;font-size:.7rem;gap:7px}
+  .sidebar nav a.sidebar-category-link > .sidebar-category-icon{flex-basis:20px;width:20px;min-width:20px}
+  .sidebar nav a.sidebar-category-link > span:last-child{width:auto;flex:1 1 0}
+}
