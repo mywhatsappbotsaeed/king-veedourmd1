@@ -129,10 +129,12 @@
   ];
   function installSettingsCategories() {
     const root = document.getElementById('settingsForm');
-    if (!root || root.dataset.categoryIndex === 'ready') return;
+    if (!root) return;
+    // renderSettings() replaces settingsForm.innerHTML on every refresh. Rebuild
+    // the directory whenever that happens instead of relying on a permanent flag.
+    if (root.querySelector('.upgrade-category-directory')) return;
     const groups = [...root.querySelectorAll('.settings-group')];
     if (!groups.length) return;
-    root.dataset.categoryIndex = 'ready';
     const identity = groups.find(g => /Bot identity/i.test(g.querySelector('summary')?.textContent || ''));
     const session = groups.find(g => /Session settings/i.test(g.querySelector('summary')?.textContent || ''));
     const findSub = (pattern) => session && [...session.querySelectorAll('.settings-subgroup')].find(g => pattern.test(g.querySelector('h4')?.textContent || ''));
