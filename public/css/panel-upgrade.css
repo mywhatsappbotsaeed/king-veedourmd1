@@ -124,3 +124,33 @@
   .sidebar nav a.sidebar-category-link > .sidebar-category-icon{flex-basis:20px;width:20px;min-width:20px}
   .sidebar nav a.sidebar-category-link > span:last-child{width:auto;flex:1 1 0}
 }
+
+
+/* Keep new category labels on one line, using the same font size as the
+   existing sidebar links. Ellipsis is used only when a label exceeds the
+   available sidebar width; icons remain fixed and do not wrap. */
+.sidebar nav a.sidebar-category-link{
+  flex-wrap:nowrap;
+  white-space:nowrap;
+  font-size:inherit;
+}
+.sidebar nav a.sidebar-category-link > .sidebar-category-icon{
+  flex:0 0 23px;
+  width:23px;
+  min-width:23px;
+  white-space:nowrap;
+}
+.sidebar nav a.sidebar-category-link > span:last-child{
+  flex:1 1 auto;
+  min-width:0;
+  width:auto;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  overflow-wrap:normal;
+  word-break:normal;
+}
+@media(max-width:760px){
+  .sidebar nav a.sidebar-category-link{font-size:.68rem;line-height:1.2}
+  .sidebar nav a.sidebar-category-link > .sidebar-category-icon{flex-basis:18px;width:18px;min-width:18px}
+}
