@@ -789,6 +789,42 @@ function createServer() {
     res.json(overview);
   });
 
+  // Persist admin-panel catalogue preferences without pretending that
+  // unsupported switches are wired into WhatsApp runtime behaviour.
+  app.get('/api/admin/panel-catalogue', requireAuth, (req, res) => {
+    const catalogue = store.getState().settings.adminPanelCatalogue;
+    res.json(catalogue && typeof catalogue === 'object' && !Array.isArray(catalogue) ? catalogue : {});
+  });
+
+  app.post('/api/admin/panel-catalogue', requireAuth, (req, res) => {
+    const input = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    const categoryId = String(input.categoryId || '');
+    const settings = input.settings;
+    if (!/^[a-z0-9-]{1,80}$/.test(categoryId) || !settings || typeof settings !== 'object' || Array.isArray(settings)) {
+      return res.status(400).json({ error: 'A valid category and settings object are required.' });
+    }
+    const entries = Object.entries(settings);
+    if (entries.length > 100) return res.status(400).json({ error: 'Too many settings in one category.' });
+    const clean = {};
+    for (const [key, value] of entries) {
+      if (!/^[A-Za-z0-9_-]{1,80}$/.test(key)) return res.status(400).json({ error: 'Invalid setting name.' });
+      if (typeof value === 'string') {
+        if (value.length > 3000) return res.status(400).json({ error: 'A setting is too long.' });
+        clean[key] = value;
+      } else if (typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) {
+        clean[key] = value;
+      } else {
+        return res.status(400).json({ error: 'Only text, number and on/off settings are supported.' });
+      }
+    }
+    const current = store.getState().settings.adminPanelCatalogue;
+    const catalogue = current && typeof current === 'object' && !Array.isArray(current) ? current : {};
+    catalogue[categoryId] = { ...(catalogue[categoryId] || {}), ...clean };
+    store.updateSettings({ adminPanelCatalogue: catalogue });
+    store.log('settings', 'Admin panel category saved: ' + categoryId);
+    res.json({ ok: true, settings: catalogue[categoryId] });
+  });
+
   app.get('/api/settings', requireAuth, (req, res) => {
     const settings = { ...store.getState().settings };
     delete settings.botPicturePath;
