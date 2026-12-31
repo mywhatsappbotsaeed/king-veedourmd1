@@ -276,6 +276,25 @@
     storage: [['warnAtPercent','Storage warning threshold (%)','number',80],['autoCleanup','Enable safe automatic cleanup','boolean',false],['cleanupDays','Temporary file retention (days)','number',1],['backupEnabled','Enable scheduled backups','boolean',false],['backupFrequency','Backup frequency','select','daily'],['backupRetention','Number of backups to retain','number',7],['notifyOnBackup','Notify owner after backup','boolean',true]],
     'ai-provider': [['enabled','Enable AI commands','boolean',false],['model','AI model name','text','gpt-4o-mini'],['memoryEnabled','Enable conversation memory','boolean',false],['groupAI','Allow AI in groups','boolean',false],['privateAI','Allow AI in private chats','boolean',true],['maxResponseTokens','Maximum response tokens','number',1000],['dailyRequestLimit','Daily AI request limit','number',100],['fallbackMessage','AI unavailable message','textarea','AI is temporarily unavailable.']],
     modules: [['autoLoad','Automatically load installed modules','boolean',true],['allowThirdParty','Allow third-party modules','boolean',false],['requireApproval','Require owner approval for modules','boolean',true],['moduleUpdates','Check for module updates','boolean',true],['disabledModules','Disabled module names (comma separated)','textarea','']],
+    'admin-access': [['ownerOnly','Owner-only dashboard access','boolean',true],['allowCoOwners','Allow co-owners','boolean',false],['coOwnerNumbers','Co-owner WhatsApp numbers (comma separated)','textarea',''],['adminApproval','Require owner approval for admin changes','boolean',true],['auditAdminActions','Record admin actions','boolean',true]],
+    'owner-whatsapp': [['pairingEnabled','Allow new WhatsApp pairing','boolean',true],['maxLinkedDevices','Maximum linked devices per account','number',5],['notifyOnConnect','Notify owner when a device connects','boolean',true],['notifyOnDisconnect','Notify owner when a device disconnects','boolean',true],['sessionLabel','Default session label','text',''],['reconnectAttempts','Automatic reconnect attempts','number',5]],
+    'command-behaviour': [['enabled','Enable command processing','boolean',true],['prefix','Default command prefix','text','.'],['allowAliases','Allow command aliases','boolean',true],['caseInsensitive','Ignore command letter case','boolean',true],['deleteCommandMessage','Delete command message','boolean',false],['replyWithQuote','Quote command replies','boolean',true],['cooldownSeconds','Default command cooldown (seconds)','number',0],['unknownCommandText','Unknown command response','textarea','']],
+    'group-management': [['enabled','Enable group management controls','boolean',true],['welcomeEnabled','Welcome new members','boolean',false],['goodbyeEnabled','Goodbye messages','boolean',false],['welcomeText','Welcome message','textarea',''],['goodbyeText','Goodbye message','textarea',''],['adminOnlyActions','Restrict moderation actions to admins','boolean',true],['logGroupChanges','Log group setting changes','boolean',true]],
+    'group-safety': [['antiBot','Anti-bot protection','boolean',false],['antiSpam','Anti-spam protection','boolean',false],['antiFlood','Anti-flood protection','boolean',false],['antiDelete','Anti-delete protection','boolean',false],['antiViewOnce','Anti-view-once protection','boolean',false],['maxMessagesPerMinute','Messages per minute threshold','number',12],['warningLimit','Warnings before action','number',3],['moderationAction','Default moderation action','select','warn']],
+    'user-management': [['allowUserRegistration','Allow user profiles','boolean',true],['defaultRole','Default user role','select','member'],['dailyCommandLimit','Default daily command limit','number',100],['warnLimit','Warnings before temporary restriction','number',3],['banNotice','Ban notice text','textarea',''],['autoExpireWarnings','Automatically expire warnings','boolean',true],['userNotes','Admin user notes','textarea','']],
+    'command-permissions': [['defaultMode','Default command access mode','select','private'],['membersCanUse','Allow members to use commands','boolean',true],['premiumCanUse','Allow premium users to use premium commands','boolean',true],['adminsCanUse','Allow group admins to use admin commands','boolean',true],['ownerBypass','Owner bypasses all restrictions','boolean',true],['defaultCooldown','Default command cooldown (seconds)','number',0],['restrictedCommands','Restricted command names (comma separated)','textarea','']],
+    'server-management': [['healthChecks','Enable scheduled health checks','boolean',true],['healthCheckInterval','Health check interval (minutes)','number',5],['notifyOffline','Notify owner when a server goes offline','boolean',true],['autoRestart','Allow automatic restart on crash','boolean',false],['restartAttempts','Maximum restart attempts','number',2],['maintenanceMessage','Maintenance notice','textarea','']],
+    'broadcast': [['enabled','Enable broadcasts','boolean',false],['groups','Send to groups','boolean',false],['privateUsers','Send to private users','boolean',false],['premiumOnly','Premium audience only','boolean',false],['delaySeconds','Delay between messages','number',5],['dailyLimit','Daily message limit','number',100],['maxRetries','Retry attempts','number',2],['quietHours','Respect quiet hours','boolean',true],['messageTemplate','Default broadcast template','textarea','']],
+    'scheduled': [['enabled','Enable scheduled messages','boolean',true],['maxScheduledJobs','Maximum pending scheduled messages','number',100],['minLeadMinutes','Minimum scheduling lead time (minutes)','number',1],['maxLeadDays','Maximum scheduling window (days)','number',30],['retryFailed','Retry failed scheduled messages','boolean',true],['defaultTimezone','Default timezone','text','Africa/Lagos']],
+    'calls': [['enabled','Enable call protection','boolean',false],['autoReject','Automatically reject calls','boolean',false],['rejectUnknown','Reject unknown callers','boolean',false],['notifyOwner','Notify owner about calls','boolean',true],['allowContacts','Allow saved contacts','boolean',true],['blockedNumbers','Blocked numbers (comma separated)','textarea','']],
+    'languages': [['defaultLanguage','Default language','text','en'],['autoDetect','Automatically detect user language','boolean',false],['allowUserChoice','Allow users to choose language','boolean',true],['fallbackLanguage','Fallback language','text','en'],['customTranslations','Custom translations / overrides','textarea','']],
+    'downloader': [['enabled','Enable downloader commands','boolean',true],['videoQuality','Default video quality','select','720p'],['audioQuality','Default audio quality','select','high'],['maxFileSizeMB','Maximum file size (MB)','number',100],['timeoutSeconds','Download timeout (seconds)','number',120],['allowPrivateChats','Allow private-chat downloads','boolean',true],['allowGroups','Allow group downloads','boolean',true],['premiumOnly','Premium-only downloads','boolean',false],['providerFallback','Use provider fallback','boolean',true]],
+    'media-tools': [['enabled','Enable media tools','boolean',true],['stickerPackName','Sticker pack name','text','King Veedour'],['stickerAuthor','Sticker author','text',''],['maxMediaSizeMB','Maximum media size (MB)','number',25],['imageQuality','Image output quality','select','high'],['videoConversion','Allow video conversion','boolean',true],['audioConversion','Allow audio conversion','boolean',true],['backgroundRemoval','Enable background removal','boolean',false],['ocr','Enable image text recognition','boolean',false]],
+    'entertainment': [['enabled','Enable fun commands','boolean',true],['gamesEnabled','Enable games','boolean',true],['quizEnabled','Enable quizzes','boolean',true],['leaderboardEnabled','Enable leaderboards','boolean',true],['xpEnabled','Enable group XP','boolean',false],['dailyGameLimit','Daily game limit','number',20],['customWelcome','Entertainment welcome text','textarea','']],
+    'commerce': [['enabled','Enable business tools','boolean',false],['catalogueEnabled','Product catalogue','boolean',false],['ordersEnabled','Order management','boolean',false],['bookingEnabled','Booking management','boolean',false],['currency','Display currency','text','NGN'],['businessHours','Business opening hours','textarea',''],['supportMessage','Customer support message','textarea','']],
+    'presence': [['autoReact','Auto-react to messages','boolean',false],['autoRead','Auto-read messages','boolean',false],['autoTyping','Show typing indicator','boolean',false],['alwaysOnline','Always-online presence','boolean',false],['autoReactStatus','Auto-react to statuses','boolean',false],['reactionEmoji','Reaction emoji','text','⚡'],['randomReactions','Use random reaction emojis','boolean',false]],
+    'channels': [['enabled','Enable channel follow verification','boolean',true],['channelLink','Required channel link','text','https://whatsapp.com/channel/0029VbCzBnN9Bb5ygz3qc12H'],['verifyOnPair','Verify channel follow after pairing','boolean',true],['retryMinutes','Verification retry interval (minutes)','number',5],['blockUntilFollowed','Block bot commands until followed','boolean',true],['reminderText','Follow reminder message','textarea','Please follow our WhatsApp channel to use this bot.'],['announcementEnabled','Enable channel announcements','boolean',false]],
+    'storage': [['warnAtPercent','Storage warning threshold (%)','number',80],['autoCleanup','Enable safe automatic cleanup','boolean',false],['cleanupDays','Temporary file retention (days)','number',1],['backupEnabled','Enable scheduled backups','boolean',false],['backupFrequency','Backup frequency','select','daily'],['backupRetention','Number of backups to retain','number',7],['notifyOnBackup','Notify owner after backup','boolean',true]],
     channels_unused: []
   };
   async function renderCatalogueCategory(host, id) {
@@ -382,25 +401,18 @@
         });
         return;
       }
-      if (id === 'menu-picture') return renderNativeCategory(host, 'settings', 'Menu picture upload and removal are available in the existing Menu Appearance card.');
-      if (id === 'owner-whatsapp') return renderNativeCategory(host, 'whatsapp', 'View paired WhatsApp connections and their current status.');
-      if (id === 'group-management') return renderNativeCategory(host, 'groups', 'Manage group records, moderation controls and saved rules.');
-      if (id === 'logging' || id === 'notifications') return renderNativeCategory(host, 'logs', 'Review bot activity and recorded events.');
-      if (id === 'user-management' || id === 'admin-access') return renderNativeCategory(host, 'users', 'Manage user roles, premium access and account restrictions.');
-      if (id === 'command-permissions') return renderNativeCategory(host, 'policies', 'Configure allowed roles and cooldowns for individual commands.');
-      if (id === 'connection-recovery') return renderNativeCategory(host, 'troubleshooting', 'Inspect WhatsApp connection and service diagnostics.');
-      if (id === 'server-management') return renderNativeCategory(host, 'servers', 'Monitor the three existing server services and their sessions.');
-      if (id === 'analytics') return renderNativeCategory(host, 'overview', 'Review dashboard usage statistics and server status.');
-      if (id === 'storage') return renderNativeCategory(host, 'storage', 'Review storage usage and run protected cleanup actions.');
-      if (id === 'system-backups' || id === 'configuration-backups') return renderNativeCategory(host, 'backup', 'Download or restore configuration backups.');
-      if (id === 'troubleshooting') return renderNativeCategory(host, 'troubleshooting', 'Run read-only health checks and inspect diagnostics.');
-      if (id === 'modules') {
-        const plugins = await categoryRequest('/api/admin/plugins');
-        host.innerHTML = '<div class="table-wrap"><table><thead><tr><th>Module</th><th>Status</th><th>Commands</th><th>Enabled</th></tr></thead><tbody>' +
-          plugins.map(p => '<tr><td>' + esc(p.name) + '</td><td>' + (p.installed ? 'Installed' : 'Unavailable') + '</td><td>' + Number(p.commandCount || 0) + '</td><td>' + Number(p.enabledCount || 0) + '</td></tr>').join('') +
-          '</tbody></table></div><p class="settings-note">Only installed modules are shown. Third-party installation is not exposed by this panel.</p>';
-        return;
-      }
+      if (id === 'menu-picture') return await renderCatalogueCategory(host, id);
+      if (id === 'owner-whatsapp') return await renderCatalogueCategory(host, id);
+      if (id === 'group-management') return await renderCatalogueCategory(host, id);
+      if (id === 'logging' || id === 'notifications') return await renderCatalogueCategory(host, id);
+      if (id === 'user-management' || id === 'admin-access') return await renderCatalogueCategory(host, id);
+      if (id === 'command-permissions') return await renderCatalogueCategory(host, id);
+      if (id === 'connection-recovery') return await renderCatalogueCategory(host, id);
+      if (id === 'server-management') return await renderCatalogueCategory(host, id);
+      if (id === 'analytics') return await renderCatalogueCategory(host, id);
+      if (id === 'storage') return await renderCatalogueCategory(host, id);
+      if (id === 'system-backups' || id === 'configuration-backups') return await renderCatalogueCategory(host, id);
+      if (id === 'troubleshooting') return await renderCatalogueCategory(host, id);
       if (id === 'scheduled') return await renderScheduledCategory(host);
       return await renderCatalogueCategory(host, id);
     } catch (err) {
@@ -489,6 +501,7 @@
     if (btn) { e.preventDefault(); go(btn.dataset.panelGo); }
   });
   hookSettings();
+  installSettingsCategories();
   renderDashboard();
   window.addEventListener('load', () => { hookSettings(); renderDashboard(); });
   setInterval(renderDashboard, 15000);
